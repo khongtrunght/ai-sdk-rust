@@ -15,7 +15,7 @@ use ai_sdk_core::middleware::{
     wrap_language_model, DefaultSettingsMiddleware, SimulateStreamingMiddleware,
 };
 use ai_sdk_openai::{OpenAIChatModel, OpenAIConfig};
-use ai_sdk_provider::language_model::{CallOptions, Message, UserContentPart};
+use ai_sdk_provider::language_model::{CallOptions, LanguageModel, Message, UserContentPart};
 use futures::StreamExt;
 use std::env;
 
@@ -45,18 +45,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
         );
 
         let response = wrapped_model
-            .do_generate(CallOptions {
-                prompt: vec![Message::User {
-                    content: vec![UserContentPart::Text {
-                        text: "Tell me a short joke about programming.".to_string(),
-                    }],
+            .generate(vec![Message::User {
+                content: vec![UserContentPart::Text {
+                    text: "Tell me a short joke about programming.".to_string(),
                 }],
-                // Not specifying temperature - will use default from middleware
-                ..Default::default()
-            })
+            }])
             .await
             .map_err(|e| format!("{}", e))?;
-
         println!("Response: {:?}\n", response.content);
     }
 
@@ -73,18 +68,14 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
             wrap_language_model(base_model, vec![Box::new(SimulateStreamingMiddleware)]);
 
         let stream_response = wrapped_model
-            .do_stream(CallOptions {
-                prompt: vec![Message::User {
-                    content: vec![UserContentPart::Text {
-                        text: "Count from 1 to 5.".to_string(),
-                    }],
+            .stream(vec![Message::User {
+                content: vec![UserContentPart::Text {
+                    text: "Count from 1 to 5.".to_string(),
                 }],
-                max_output_tokens: Some(50),
-                ..Default::default()
-            })
+            }])
+            .max_tokens(50)
             .await
             .map_err(|e| format!("{}", e))?;
-
         println!("Streaming response:");
         let mut stream = stream_response.stream;
         while let Some(part) = stream.next().await {
@@ -128,15 +119,12 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
             "Using composed middlewares (default temp=0.7, max_tokens=100, simulated streaming):"
         );
         let stream_response = wrapped_model
-            .do_stream(CallOptions {
-                prompt: vec![Message::User {
-                    content: vec![UserContentPart::Text {
-                        text: "What is 2+2?".to_string(),
-                    }],
+            .stream(vec![Message::User {
+                content: vec![UserContentPart::Text {
+                    text: "What is 2+2?".to_string(),
                 }],
-                // Temperature and max_output_tokens will come from DefaultSettingsMiddleware
-                ..Default::default()
-            })
+            }])
+            .max_tokens(100)
             .await
             .map_err(|e| format!("{}", e))?;
 
@@ -173,15 +161,12 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
         );
 
         let response = wrapped_model
-            .do_generate(CallOptions {
-                prompt: vec![Message::User {
-                    content: vec![UserContentPart::Text {
-                        text: "Write one sentence about clouds.".to_string(),
-                    }],
+            .generate(vec![Message::User {
+                content: vec![UserContentPart::Text {
+                    text: "Write one sentence about clouds.".to_string(),
                 }],
-                temperature: Some(1.0), // Override: high temperature for creativity
-                ..Default::default()
-            })
+            }])
+            .temperature(1.0)
             .await
             .map_err(|e| format!("{}", e))?;
 

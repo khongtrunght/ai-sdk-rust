@@ -10,24 +10,23 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
     let provider = OpenAIProvider::builder().with_api_key(api_key).build();
     let model = provider.language_model("gpt-4").unwrap();
 
-    let options = CallOptions {
-        prompt: vec![
-            Message::System {
-                content: "You are a helpful assistant.".into(),
-            },
-            Message::User {
-                content: vec![UserContentPart::Text {
-                    text: "What is Rust?".into(),
-                }],
-            },
-        ],
-        temperature: Some(0.7),
-        max_output_tokens: Some(100),
-        ..Default::default()
-    };
+    let messages = vec![
+        Message::System {
+            content: "You are a helpful assistant.".into(),
+        },
+        Message::User {
+            content: vec![UserContentPart::Text {
+                text: "What is Rust?".into(),
+            }],
+        },
+    ];
 
     println!("Generating response...");
-    let response = model.do_generate(options).await?;
+    let response = model
+        .generate(messages)
+        .temperature(0.7)
+        .max_tokens(100)
+        .await?;
 
     println!("Finish reason: {:?}", response.finish_reason);
     println!("Usage: {:?}", response.usage);

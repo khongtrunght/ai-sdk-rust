@@ -8,7 +8,7 @@
 /// OPENAI_API_KEY=your-key-here cargo run --example multimodal_chat
 /// ```
 use ai_sdk_openai::OpenAIProvider;
-use ai_sdk_provider::language_model::{CallOptions, FileData, Message, UserContentPart};
+use ai_sdk_provider::language_model::{FileData, LanguageModel, Message, UserContentPart};
 use ai_sdk_provider::ProviderV3;
 
 #[tokio::main]
@@ -39,13 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         ],
     }];
 
-    let response = model
-        .do_generate(CallOptions {
-            prompt: messages_url,
-            max_output_tokens: Some(300),
-            ..Default::default()
-        })
-        .await?;
+    let response = model.generate(messages_url).max_tokens(300).await?;
 
     println!("Response: {:?}\n", response.content);
 
@@ -77,13 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         ],
     }];
 
-    let response = model
-        .do_generate(CallOptions {
-            prompt: messages_binary,
-            max_output_tokens: Some(100),
-            ..Default::default()
-        })
-        .await?;
+    let response = model.generate(messages_binary).max_tokens(100).await?;
 
     println!("Response: {:?}\n", response.content);
 
@@ -112,13 +100,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         ],
     }];
 
-    let response = model
-        .do_generate(CallOptions {
-            prompt: messages_multiple,
-            max_output_tokens: Some(300),
-            ..Default::default()
-        })
-        .await?;
+    let response = model.generate(messages_multiple).max_tokens(300).await?;
 
     println!("Response: {:?}\n", response.content);
 

@@ -11,7 +11,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .text_embedding_model("text-embedding-3-small")
         .unwrap();
 
-    // let response = model.do_embed(options).await?;
     let response = model
         .embed(vec![
             "The cat sat on the mat".into(),

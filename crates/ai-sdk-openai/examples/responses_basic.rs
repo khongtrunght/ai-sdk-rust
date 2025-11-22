@@ -1,6 +1,6 @@
 use ai_sdk_openai::responses::OpenAIResponsesLanguageModel;
 use ai_sdk_openai::{OpenAIConfig, OpenAIUrlOptions};
-use ai_sdk_provider::language_model::{CallOptions, LanguageModel, Message, UserContentPart};
+use ai_sdk_provider::language_model::{LanguageModel, Message, UserContentPart};
 use std::sync::Arc;
 
 #[tokio::main]
@@ -26,19 +26,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let model = OpenAIResponsesLanguageModel::new("gpt-4o", config);
 
     // Create a simple prompt
-    let options = CallOptions {
-        prompt: vec![Message::User {
-            content: vec![UserContentPart::Text {
-                text: "What is the capital of France?".to_string(),
-            }],
+    let prompt = vec![Message::User {
+        content: vec![UserContentPart::Text {
+            text: "What is the capital of France?".to_string(),
         }],
-        max_output_tokens: Some(50),
-        ..Default::default()
-    };
+    }];
 
     // Generate response
     println!("Sending request to OpenAI Responses API...");
-    let response = model.do_generate(options).await?;
+    let response = model.generate(prompt).max_tokens(50).await?;
 
     // Print response
     println!("\nResponse:");
