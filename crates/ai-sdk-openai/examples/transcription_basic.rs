@@ -1,5 +1,5 @@
 use ai_sdk_openai::OpenAIProvider;
-use ai_sdk_provider::{AudioInput, ProviderV3, TranscriptionOptions};
+use ai_sdk_provider::{AudioInput, ProviderV3, TranscriptionModel};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,19 +31,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Audio file size: {} bytes\n", audio_data.len());
 
-    // Create transcription options
-    let options = TranscriptionOptions {
-        audio: AudioInput::Binary(audio_data),
-        media_type: "audio/mpeg".into(),
-        provider_options: None,
-        abort_signal: None,
-        headers: None,
-    };
-
     // Generate transcription
     println!("Transcribing audio...\n");
     let response = model
-        .do_generate(options)
+        .transcribe(AudioInput::Binary(audio_data), "audio/mpeg")
         .await
         .map_err(|e| format!("Transcription failed: {}", e))?;
 

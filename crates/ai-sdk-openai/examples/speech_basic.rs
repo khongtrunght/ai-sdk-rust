@@ -1,5 +1,5 @@
 use ai_sdk_openai::OpenAIProvider;
-use ai_sdk_provider::{AudioData, ProviderV3, SpeechGenerateOptions};
+use ai_sdk_provider::{AudioData, ProviderV3, SpeechModel};
 use std::fs::File;
 use std::io::Write;
 
@@ -14,21 +14,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     println!("Generating speech from text...");
 
-    // Configure the speech generation options
-    let options = SpeechGenerateOptions {
-        text: "Welcome to the AI SDK in Rust! This is a demonstration of text to speech synthesis using OpenAI's API.".into(),
-        voice: Some("nova".into()),
-        output_format: Some("mp3".into()),
-        instructions: None,
-        speed: Some(1.0),
-        language: None,
-        provider_options: None,
-        abort_signal: None,
-        headers: None,
-    };
-
     // Generate the speech
-    let response = model.do_generate(options).await?;
+    let response = model
+        .generate("Welcome to the AI SDK in Rust! This is a demonstration of text to speech synthesis using OpenAI's API.")
+        .voice("nova")
+        .output_format("mp3")
+        .speed(1.0)
+        .await?;
 
     // Print response info
     println!("Model ID: {}", response.response.model_id);
