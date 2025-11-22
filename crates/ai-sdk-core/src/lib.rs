@@ -83,13 +83,16 @@
 #![warn(missing_docs)]
 #![warn(rustdoc::broken_intra_doc_links)]
 
-mod embed;
-mod embed_many;
-mod error;
-mod generate_text;
+/// Internal module for embedding functionality
+#[path = "embed/mod.rs"]
+mod embeddings;
+/// Error definitions for the crate.
+pub mod error;
+// mod generate_text;
 mod retry;
 mod stop_condition;
-mod stream_text;
+// mod stream_text;
+mod text;
 mod tool;
 
 /// Utility functions for media type detection, file download, and base64 encoding
@@ -97,9 +100,6 @@ pub mod util;
 
 /// Generate structured objects with schema validation
 pub mod generate_object;
-
-/// Agent framework for autonomous tool-using agents
-pub mod agent;
 
 /// Middleware system for customizing language model behavior
 pub mod middleware;
@@ -114,11 +114,12 @@ pub use ai_sdk_provider::language_model::{
 pub use ai_sdk_provider::{EmbeddingModel, EmbeddingUsage, JsonValue};
 
 // Re-export core functionality
-pub use embed::{embed, EmbedBuilder, EmbedResult};
-pub use embed_many::{embed_many, EmbedManyBuilder, EmbedManyResult};
-pub use error::{EmbedError, GenerateTextError, StreamTextError, ToolError};
-pub use generate_text::{generate_text, GenerateTextBuilder, GenerateTextResult, StepResult};
+pub use embeddings::{
+    embed, embed_many, EmbedBuilder, EmbedManyBuilder, EmbedManyResult, EmbedResult,
+};
+pub use error::{EmbedError, Error, GenerateError, Result, ToolError};
 pub use retry::RetryPolicy;
 pub use stop_condition::{stop_after_steps, stop_on_finish, StopCondition};
-pub use stream_text::{stream_text, StreamTextBuilder, StreamTextResult, TextStreamPart};
+pub use text::{generate_text, GenerateTextBuilder, GenerateTextResult, StepResult};
+pub use text::{stream_text, StreamTextBuilder, StreamTextResult, TextStreamPart};
 pub use tool::{Tool, ToolContext, ToolExecutor, ToolOutput};

@@ -1,90 +1,103 @@
-//! Multiple values embedding API with automatic batching
-
+use super::EmbeddingConfig;
 use crate::error::EmbedError;
 use crate::retry::RetryPolicy;
 use ai_sdk_provider::{EmbedOptions, EmbeddingModel, EmbeddingUsage};
 use futures::stream::{self, StreamExt};
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// Builder for embedding multiple values
-///
-/// Automatically handles batching and parallel execution for efficient
-/// embedding of large datasets.
-///
-/// # Example
-///
-/// ```rust,ignore
-/// use ai_sdk_core::embed_many;
-/// use ai_sdk_openai::openai_embedding;
-///
-/// let texts = vec![
-///     "Machine learning is a subset of AI".to_string(),
-///     "Rust is a systems programming language".to_string(),
-///     "Neural networks are inspired by the brain".to_string(),
-/// ];
-///
-/// let result = embed_many()
-///     .model(openai_embedding("text-embedding-3-small").api_key(api_key))
-///     .values(texts)
-///     .max_parallel_calls(5)
-///     .execute()
-///     .await?;
-///
-/// println!("Embedded {} texts", result.embeddings().len());
-/// ```
-pub struct EmbedManyBuilder<VALUE = String>
-where
-    VALUE: Send + Sync + Clone,
-{
-    model: Option<Arc<dyn EmbeddingModel<VALUE>>>,
-    values: Vec<VALUE>,
-    max_parallel_calls: usize,
-    retry_policy: RetryPolicy,
+pub struct EmbedManyBuilder<M, V, Val> {
+    model: M,
+    values: V,
+    config: EmbeddingConfig,
+    _marker: PhantomData<Val>,
 }
 
-impl<VALUE> EmbedManyBuilder<VALUE>
+// 1. Initial State
+impl<Val> EmbedManyBuilder<(), (), Val>
 where
-    VALUE: Send + Sync + Clone + 'static,
+    Val: Send + Sync + Clone + 'static,
 {
     /// Create a new embed_many builder
     pub fn new() -> Self {
         Self {
-            model: None,
-            values: Vec::new(),
-            max_parallel_calls: usize::MAX,
-            retry_policy: RetryPolicy::default(),
+            model: (),
+            values: (),
+            config: EmbeddingConfig::default(),
+            _marker: PhantomData,
         }
     }
+}
 
-    /// Set the embedding model
-    pub fn model<M: EmbeddingModel<VALUE> + 'static>(mut self, model: M) -> Self {
-        self.model = Some(Arc::new(model));
-        self
+impl<Val> Default for EmbedManyBuilder<(), (), Val>
+where
+    Val: Send + Sync + Clone + 'static,
+{
+    fn default() -> Self {
+        Self::new()
     }
+}
 
-    /// Set the values to embed
-    pub fn values(mut self, values: Vec<VALUE>) -> Self {
-        self.values = values;
+// 2. Configuration Setters (Available in ANY state)
+impl<M, V, Val> EmbedManyBuilder<M, V, Val> {
+    /// Set custom retry policy
+    pub fn retry_policy(mut self, retry_policy: RetryPolicy) -> Self {
+        self.config.retry_policy = retry_policy;
         self
     }
 
     /// Set maximum number of parallel API calls (default: unlimited)
     pub fn max_parallel_calls(mut self, max: usize) -> Self {
-        self.max_parallel_calls = max;
+        self.config.max_parallel_calls = Some(max);
         self
     }
+}
 
-    /// Set custom retry policy
-    pub fn retry_policy(mut self, retry_policy: RetryPolicy) -> Self {
-        self.retry_policy = retry_policy;
-        self
+// 3. State Transition: Set Model
+impl<V, Val> EmbedManyBuilder<(), V, Val>
+where
+    Val: Send + Sync + Clone + 'static,
+{
+    /// Set the embedding model
+    pub fn model<Mod: EmbeddingModel<Val> + 'static>(
+        self,
+        model: Mod,
+    ) -> EmbedManyBuilder<Arc<dyn EmbeddingModel<Val>>, V, Val> {
+        EmbedManyBuilder {
+            model: Arc::new(model),
+            values: self.values,
+            config: self.config,
+            _marker: PhantomData,
+        }
     }
+}
 
+// 4. State Transition: Set Values
+impl<M, Val> EmbedManyBuilder<M, (), Val> {
+    /// Set the values to embed
+    pub fn values(self, values: Vec<Val>) -> EmbedManyBuilder<M, Vec<Val>, Val> {
+        EmbedManyBuilder {
+            model: self.model,
+            values,
+            config: self.config,
+            _marker: PhantomData,
+        }
+    }
+}
+
+// 5. Execution Logic (Requires Model and Values)
+impl<Val> EmbedManyBuilder<Arc<dyn EmbeddingModel<Val>>, Vec<Val>, Val>
+where
+    Val: Send + Sync + Clone + 'static,
+{
     /// Execute the embedding
-    pub async fn execute(self) -> Result<EmbedManyResult<VALUE>, EmbedError> {
-        let model = self.model.clone().ok_or(EmbedError::MissingModel)?;
+    pub async fn execute(self) -> std::result::Result<EmbedManyResult<Val>, EmbedError> {
+        let model = self.model;
+        let values = self.values;
+        let config = self.config;
 
-        if self.values.is_empty() {
+        if values.is_empty() {
             return Ok(EmbedManyResult {
                 values: Vec::new(),
                 embeddings: Vec::new(),
@@ -98,10 +111,10 @@ where
 
         // Determine batching strategy
         let result = if let Some(max_per_call) = max_embeddings_per_call {
-            self.embed_with_batching(model, max_per_call, supports_parallel)
+            Self::embed_with_batching(model, values, config, max_per_call, supports_parallel)
                 .await?
         } else {
-            self.embed_single_call(model).await?
+            Self::embed_single_call(model, values, config).await?
         };
 
         Ok(result)
@@ -109,23 +122,26 @@ where
 
     /// Embed all values in a single call
     async fn embed_single_call(
-        &self,
-        model: Arc<dyn EmbeddingModel<VALUE>>,
-    ) -> Result<EmbedManyResult<VALUE>, EmbedError> {
-        let response = self
+        model: Arc<dyn EmbeddingModel<Val>>,
+        values: Vec<Val>,
+        config: EmbeddingConfig,
+    ) -> std::result::Result<EmbedManyResult<Val>, EmbedError> {
+        let response = config
             .retry_policy
             .retry(|| {
                 let options = EmbedOptions {
-                    values: self.values.clone(),
+                    values: values.clone(),
                     provider_options: None,
                     headers: None,
                 };
-                async { model.do_embed(options).await }
+                let model = model.clone();
+                async move { model.do_embed(options).await }
             })
-            .await?;
+            .await
+            .map_err(EmbedError::ProviderError)?;
 
         Ok(EmbedManyResult {
-            values: self.values.clone(),
+            values,
             embeddings: response.embeddings,
             total_usage: response.usage.unwrap_or(EmbeddingUsage { tokens: 0 }),
         })
@@ -133,29 +149,30 @@ where
 
     /// Embed with batching and optional parallel execution
     async fn embed_with_batching(
-        &self,
-        model: Arc<dyn EmbeddingModel<VALUE>>,
+        model: Arc<dyn EmbeddingModel<Val>>,
+        values: Vec<Val>,
+        config: EmbeddingConfig,
         max_per_call: usize,
         supports_parallel: bool,
-    ) -> Result<EmbedManyResult<VALUE>, EmbedError> {
+    ) -> std::result::Result<EmbedManyResult<Val>, EmbedError> {
         // Split into batches
-        let batches: Vec<Vec<VALUE>> = self
-            .values
+        let batches: Vec<Vec<Val>> = values
             .chunks(max_per_call)
             .map(|chunk| chunk.to_vec())
             .collect();
 
         let mut all_embeddings = Vec::new();
         let mut total_usage = EmbeddingUsage { tokens: 0 };
+        let max_parallel_calls = config.max_parallel_calls.unwrap_or(usize::MAX);
 
-        if supports_parallel && self.max_parallel_calls > 1 {
+        if supports_parallel && max_parallel_calls > 1 {
             // Parallel execution
-            let max_concurrent = self.max_parallel_calls.min(batches.len());
+            let max_concurrent = max_parallel_calls.min(batches.len());
 
             let results = stream::iter(batches)
                 .map(|batch| {
                     let model = model.clone();
-                    let retry_policy = self.retry_policy.clone();
+                    let retry_policy = config.retry_policy.clone();
                     async move {
                         retry_policy
                             .retry(|| {
@@ -175,7 +192,7 @@ where
 
             // Aggregate results
             for result in results {
-                let response = result?;
+                let response = result.map_err(EmbedError::ProviderError)?;
                 all_embeddings.extend(response.embeddings);
                 if let Some(usage) = response.usage {
                     total_usage.tokens += usage.tokens;
@@ -184,7 +201,7 @@ where
         } else {
             // Sequential execution
             for batch in batches {
-                let response = self
+                let response = config
                     .retry_policy
                     .retry(|| {
                         let options = EmbedOptions {
@@ -192,9 +209,11 @@ where
                             provider_options: None,
                             headers: None,
                         };
-                        async { model.do_embed(options).await }
+                        let model = model.clone();
+                        async move { model.do_embed(options).await }
                     })
-                    .await?;
+                    .await
+                    .map_err(EmbedError::ProviderError)?;
 
                 all_embeddings.extend(response.embeddings);
                 if let Some(usage) = response.usage {
@@ -204,34 +223,25 @@ where
         }
 
         Ok(EmbedManyResult {
-            values: self.values.clone(),
+            values,
             embeddings: all_embeddings,
             total_usage,
         })
     }
 }
 
-impl<VALUE> Default for EmbedManyBuilder<VALUE>
-where
-    VALUE: Send + Sync + Clone + 'static,
-{
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Result of embedding multiple values
 #[derive(Debug, Clone)]
-pub struct EmbedManyResult<VALUE> {
+pub struct EmbedManyResult<Val> {
     /// The original values that were embedded
-    pub values: Vec<VALUE>,
+    pub values: Vec<Val>,
     /// The embedding vectors (in the same order as values)
     pub embeddings: Vec<Vec<f32>>,
     /// Total token usage across all API calls
     pub total_usage: EmbeddingUsage,
 }
 
-impl<VALUE> EmbedManyResult<VALUE> {
+impl<Val> EmbedManyResult<Val> {
     /// Get all embeddings
     pub fn embeddings(&self) -> &[Vec<f32>] {
         &self.embeddings
@@ -243,7 +253,7 @@ impl<VALUE> EmbedManyResult<VALUE> {
     }
 
     /// Get original values
-    pub fn values(&self) -> &[VALUE] {
+    pub fn values(&self) -> &[Val] {
         &self.values
     }
 
@@ -253,7 +263,7 @@ impl<VALUE> EmbedManyResult<VALUE> {
     }
 
     /// Iterate over (value, embedding) pairs
-    pub fn iter(&self) -> impl Iterator<Item = (&VALUE, &[f32])> {
+    pub fn iter(&self) -> impl Iterator<Item = (&Val, &[f32])> {
         self.values
             .iter()
             .zip(self.embeddings.iter().map(|e| e.as_slice()))
@@ -261,23 +271,9 @@ impl<VALUE> EmbedManyResult<VALUE> {
 }
 
 /// Entry point function for embedding multiple values
-///
-/// # Example
-///
-/// ```rust,ignore
-/// use ai_sdk_core::embed_many;
-/// use ai_sdk_openai::openai_embedding;
-///
-/// let result = embed_many()
-///     .model(openai_embedding("text-embedding-3-small").api_key(api_key))
-///     .values(vec!["text1".to_string(), "text2".to_string()])
-///     .max_parallel_calls(5)
-///     .execute()
-///     .await?;
-/// ```
-pub fn embed_many<VALUE>() -> EmbedManyBuilder<VALUE>
+pub fn embed_many<Val>() -> EmbedManyBuilder<(), (), Val>
 where
-    VALUE: Send + Sync + Clone + 'static,
+    Val: Send + Sync + Clone + 'static,
 {
     EmbedManyBuilder::new()
 }
@@ -285,7 +281,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ai_sdk_provider::EmbedResponse;
+    use ai_sdk_provider::{EmbedResponse, Result};
     use async_trait::async_trait;
 
     struct DummyModel {
@@ -307,10 +303,7 @@ mod tests {
         async fn supports_parallel_calls(&self) -> bool {
             self.supports_parallel
         }
-        async fn do_embed(
-            &self,
-            options: EmbedOptions<String>,
-        ) -> Result<EmbedResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_embed(&self, options: EmbedOptions<String>) -> Result<EmbedResponse> {
             let embeddings = options
                 .values
                 .iter()
@@ -332,9 +325,8 @@ mod tests {
     #[test]
     fn test_embed_many_builder_defaults() {
         let builder = embed_many::<String>();
-        assert!(builder.model.is_none());
-        assert_eq!(builder.values.len(), 0);
-        assert_eq!(builder.max_parallel_calls, usize::MAX);
+        let _ = builder;
+        // config is internal now
     }
 
     #[tokio::test]

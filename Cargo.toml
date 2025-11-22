@@ -10,9 +10,10 @@ resolver = "2"
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
+authors = ["khongtrunght"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/khongtrunght/ai-sdk-rust"
-rust-version = "1.70"
+rust-version = "1.85"
 
 [workspace.dependencies]
 ai-sdk-provider = { version = "0.2.0", path = "crates/ai-sdk-provider" }

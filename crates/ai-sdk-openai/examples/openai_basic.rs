@@ -3,7 +3,7 @@ use ai_sdk_provider::language_model::{Message, UserContentPart};
 use ai_sdk_provider::*;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let api_key = std::env::var("OPENAI_API_KEY")
         .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?;
 

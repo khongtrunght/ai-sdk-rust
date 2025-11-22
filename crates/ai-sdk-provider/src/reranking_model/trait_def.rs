@@ -1,4 +1,5 @@
 use super::{RerankOptions, RerankResponse};
+use crate::Result;
 use async_trait::async_trait;
 
 /// Specification for a reranking model that implements the reranking model interface version 3.
@@ -25,10 +26,7 @@ pub trait RerankingModel: Send + Sync {
     /// # Returns
     ///
     /// A `RerankResponse` containing the ranked list of documents sorted by relevance score
-    async fn do_rerank(
-        &self,
-        options: RerankOptions,
-    ) -> Result<RerankResponse, Box<dyn std::error::Error + Send + Sync>>;
+    async fn do_rerank(&self, options: RerankOptions) -> Result<RerankResponse>;
 }
 
 #[cfg(test)]
@@ -48,10 +46,7 @@ mod tests {
             "test-model"
         }
 
-        async fn do_rerank(
-            &self,
-            _options: RerankOptions,
-        ) -> Result<RerankResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_rerank(&self, _options: RerankOptions) -> Result<RerankResponse> {
             Ok(RerankResponse {
                 ranking: vec![
                     RankingItem {

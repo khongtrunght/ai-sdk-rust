@@ -72,7 +72,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Generating recipe for chocolate chip cookies...\n");
 
     // Generate the object
-    let result = generate_object::<ObjectOutputStrategy<Recipe>>()
+    let result = generate_object()
         .model(model)
         .prompt("Generate a detailed recipe for chocolate chip cookies. Include exact measurements and clear instructions.")
         .output_strategy(strategy)

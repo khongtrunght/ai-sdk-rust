@@ -29,10 +29,9 @@
 
 mod builder;
 mod custom_provider;
-mod error;
+// mod error;
 mod provider_registry;
 
 pub use builder::{create_provider_registry, ProviderRegistryBuilder};
 pub use custom_provider::CustomProviderBuilder;
-pub use error::RegistryError;
 pub use provider_registry::{DefaultProviderRegistry, ProviderRegistry};

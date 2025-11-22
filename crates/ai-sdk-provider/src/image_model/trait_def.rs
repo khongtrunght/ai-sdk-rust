@@ -1,4 +1,5 @@
 use super::*;
+use crate::Result;
 use async_trait::async_trait;
 
 /// Image generation model specification version 3.
@@ -27,10 +28,7 @@ pub trait ImageModel: Send + Sync {
     /// Generates an array of images.
     ///
     /// Naming: "do" prefix to prevent accidental direct usage of the method by the user.
-    async fn do_generate(
-        &self,
-        options: ImageGenerateOptions,
-    ) -> Result<ImageGenerateResponse, Box<dyn std::error::Error + Send + Sync>>;
+    async fn do_generate(&self, options: ImageGenerateOptions) -> Result<ImageGenerateResponse>;
 }
 
 #[cfg(test)]
@@ -56,7 +54,7 @@ mod tests {
         async fn do_generate(
             &self,
             _options: ImageGenerateOptions,
-        ) -> Result<ImageGenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+        ) -> Result<ImageGenerateResponse> {
             Ok(ImageGenerateResponse {
                 images: vec![ImageData::Base64("test".to_string())],
                 warnings: vec![],

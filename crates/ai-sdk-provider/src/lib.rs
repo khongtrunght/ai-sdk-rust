@@ -40,6 +40,7 @@
 //! - [`ai-sdk-openai`] - OpenAI provider
 //!
 //! [`ai-sdk-openai`]: https://crates.io/crates/ai-sdk-openai
+//!
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
@@ -47,6 +48,8 @@
 
 /// Embedding model interfaces and types for text embedding generation.
 pub mod embedding_model;
+/// Error types used across various operations.
+pub mod error;
 /// Image model interfaces and types for image generation.
 pub mod image_model;
 /// JSON value types for provider metadata and structured data.
@@ -90,3 +93,5 @@ pub use transcription_model::{
     ResponseInfo as TranscriptionResponseInfo, TranscriptionModel, TranscriptionOptions,
     TranscriptionResponse, TranscriptionSegment,
 };
+
+pub use error::{Error, Result};

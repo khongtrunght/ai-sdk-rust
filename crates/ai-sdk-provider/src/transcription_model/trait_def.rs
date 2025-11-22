@@ -1,5 +1,6 @@
 use super::transcribe_options::TranscriptionOptions;
 use super::transcribe_response::TranscriptionResponse;
+use crate::Result;
 use async_trait::async_trait;
 
 /// Transcription model specification version 3.
@@ -20,8 +21,5 @@ pub trait TranscriptionModel: Send + Sync {
     fn model_id(&self) -> &str;
 
     /// Generates a transcript from audio.
-    async fn do_generate(
-        &self,
-        options: TranscriptionOptions,
-    ) -> Result<TranscriptionResponse, Box<dyn std::error::Error + Send + Sync>>;
+    async fn do_generate(&self, options: TranscriptionOptions) -> Result<TranscriptionResponse>;
 }

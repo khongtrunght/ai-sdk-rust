@@ -1,43 +1,301 @@
 use super::*;
-use crate::{SharedHeaders, SharedProviderMetadata};
+use crate::{Result, SharedHeaders, SharedProviderMetadata};
 use async_trait::async_trait;
 use std::collections::HashMap;
+use std::future::{Future, IntoFuture};
+use std::pin::Pin;
 use tokio_stream::Stream;
 
-/// Main language model trait (v3 specification)
+macro_rules! impl_call_options {
+    () => {
+        /// Maximum number of tokens to generate
+        pub fn max_tokens(mut self, max_tokens: u32) -> Self {
+            self.options.max_output_tokens = Some(max_tokens);
+            self
+        }
+
+        /// Sampling temperature (0.0 to 2.0)
+        pub fn temperature(mut self, temperature: f32) -> Self {
+            self.options.temperature = Some(temperature);
+            self
+        }
+
+        /// Sequences that will stop generation
+        pub fn stop_sequences(mut self, sequences: Vec<String>) -> Self {
+            self.options.stop_sequences = Some(sequences);
+            self
+        }
+
+        /// Nucleus sampling parameter (0.0 to 1.0)
+        pub fn top_p(mut self, top_p: f32) -> Self {
+            self.options.top_p = Some(top_p);
+            self
+        }
+
+        /// Top-k sampling parameter
+        pub fn top_k(mut self, top_k: u32) -> Self {
+            self.options.top_k = Some(top_k);
+            self
+        }
+
+        /// Presence penalty (-2.0 to 2.0)
+        pub fn presence_penalty(mut self, penalty: f32) -> Self {
+            self.options.presence_penalty = Some(penalty);
+            self
+        }
+
+        /// Frequency penalty (-2.0 to 2.0)
+        pub fn frequency_penalty(mut self, penalty: f32) -> Self {
+            self.options.frequency_penalty = Some(penalty);
+            self
+        }
+
+        /// Random seed for deterministic generation
+        pub fn seed(mut self, seed: i64) -> Self {
+            self.options.seed = Some(seed);
+            self
+        }
+
+        /// Tools available for the model
+        pub fn tools(mut self, tools: Vec<Tool>) -> Self {
+            self.options.tools = Some(tools);
+            self
+        }
+
+        /// Tool choice strategy
+        pub fn tool_choice(mut self, choice: ToolChoice) -> Self {
+            self.options.tool_choice = Some(choice);
+            self
+        }
+
+        /// Force a specific response format (JSON/Text)
+        pub fn response_format(mut self, format: ResponseFormat) -> Self {
+            self.options.response_format = Some(format);
+            self
+        }
+
+        /// Set custom headers
+        pub fn headers(mut self, headers: HashMap<String, String>) -> Self {
+            self.options.headers = Some(headers);
+            self
+        }
+
+        /// Helper: Add a single header (merges with existing)
+        pub fn header(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+            let headers = self.options.headers.get_or_insert_with(HashMap::new);
+            headers.insert(key.into(), value.into());
+            self
+        }
+    };
+}
+
+/// Builder for non-streaming generation requests.
+#[derive(Clone)]
+pub struct GenerateBuilder<'a, M: LanguageModel + ?Sized> {
+    model: &'a M,
+    options: CallOptions,
+}
+
+impl<'a, M: LanguageModel + ?Sized> GenerateBuilder<'a, M> {
+    /// Create a new generate builder
+    pub fn new(model: &'a M, prompt: Prompt) -> Self {
+        Self {
+            model,
+            options: CallOptions {
+                prompt,
+                ..Default::default()
+            },
+        }
+    }
+
+    impl_call_options!();
+
+    /// Send the generation request
+    pub async fn send(self) -> Result<GenerateResponse> {
+        self.model.do_generate(self.options).await
+    }
+}
+
+// Allows `model.generate(p).await` syntax
+impl<'a, M: LanguageModel + ?Sized> IntoFuture for GenerateBuilder<'a, M> {
+    type Output = Result<GenerateResponse>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move { self.model.do_generate(self.options).await })
+    }
+}
+
+/// Builder for streaming generation requests.
+#[derive(Clone)]
+pub struct StreamBuilder<'a, M: LanguageModel + ?Sized> {
+    model: &'a M,
+    options: CallOptions,
+}
+
+impl<'a, M: LanguageModel + ?Sized> StreamBuilder<'a, M> {
+    /// Create a new stream builder
+    pub fn new(model: &'a M, prompt: Prompt) -> Self {
+        Self {
+            model,
+            options: CallOptions {
+                prompt,
+                ..Default::default()
+            },
+        }
+    }
+
+    impl_call_options!();
+
+    /// Explicitly execute the request
+    pub async fn send(self) -> Result<StreamResponse> {
+        self.model.do_stream(self.options).await
+    }
+}
+
+// Allows `model.stream(p).await` syntax
+impl<'a, M: LanguageModel + ?Sized> IntoFuture for StreamBuilder<'a, M> {
+    type Output = Result<StreamResponse>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move { self.model.do_stream(self.options).await })
+    }
+}
+
 #[async_trait]
+/// The LanguageModel trait defines the interface for language models
 pub trait LanguageModel: Send + Sync {
-    /// Specification version (always "v3")
+    /// Return the specification version of the model
     fn specification_version(&self) -> &str {
         "v3"
     }
 
-    /// Provider ID (e.g., "openai", "anthropic")
+    /// Return the provider ID
     fn provider(&self) -> &str;
-
-    /// Provider-specific model ID (e.g., "gpt-4")
+    /// Return the model ID
     fn model_id(&self) -> &str;
 
-    /// Supported URL patterns by media type
-    ///
-    /// Returns a map where:
-    /// - Keys are media type patterns (e.g., "image/*", "application/pdf")
-    /// - Values are regex patterns for supported URLs
+    /// Return a map of supported URLs
     async fn supported_urls(&self) -> HashMap<String, Vec<String>> {
         HashMap::new()
     }
 
-    /// Generate a language model output (non-streaming)
-    async fn do_generate(
-        &self,
-        options: CallOptions,
-    ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>>;
+    /// Creates a builder for a non-streaming generation request.
+    ///
+    /// Usage:
+    /// ```rust,ignore
+    /// let res = model.generate(prompt)
+    ///     .temperature(0.7)
+    ///     .await?;
+    /// ```
+    fn generate(&self, prompt: Prompt) -> GenerateBuilder<'_, Self>
+    where
+        Self: Sized,
+    {
+        GenerateBuilder::new(self, prompt)
+    }
 
-    /// Generate a language model output (streaming)
-    async fn do_stream(
-        &self,
-        options: CallOptions,
-    ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>>;
+    /// Creates a builder for a streaming generation request.
+    ///
+    /// Usage:
+    /// ```rust,ignore
+    /// let stream = model.stream(prompt)
+    ///     .max_tokens(500)
+    ///     .await?;
+    /// ```
+    fn stream(&self, prompt: Prompt) -> StreamBuilder<'_, Self>
+    where
+        Self: Sized,
+    {
+        StreamBuilder::new(self, prompt)
+    }
+
+    /// Generate a language model output (non-streaming).
+    /// Implementors should implement this method.
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse>;
+
+    /// Generate a language model output (streaming).
+    /// Implementors should implement this method.
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse>;
+}
+
+#[async_trait]
+impl<T: LanguageModel + ?Sized> LanguageModel for Box<T> {
+    fn specification_version(&self) -> &str {
+        (**self).specification_version()
+    }
+
+    fn provider(&self) -> &str {
+        (**self).provider()
+    }
+    fn model_id(&self) -> &str {
+        (**self).model_id()
+    }
+
+    async fn supported_urls(&self) -> HashMap<String, Vec<String>> {
+        (**self).supported_urls().await
+    }
+
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse> {
+        (**self).do_generate(options).await
+    }
+
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse> {
+        (**self).do_stream(options).await
+    }
+}
+
+#[async_trait]
+impl<T: LanguageModel + ?Sized> LanguageModel for std::sync::Arc<T> {
+    fn specification_version(&self) -> &str {
+        (**self).specification_version()
+    }
+
+    fn provider(&self) -> &str {
+        (**self).provider()
+    }
+    fn model_id(&self) -> &str {
+        (**self).model_id()
+    }
+
+    async fn supported_urls(&self) -> HashMap<String, Vec<String>> {
+        (**self).supported_urls().await
+    }
+
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse> {
+        (**self).do_generate(options).await
+    }
+
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse> {
+        (**self).do_stream(options).await
+    }
+}
+
+#[async_trait]
+impl<T: LanguageModel + ?Sized> LanguageModel for &T {
+    fn specification_version(&self) -> &str {
+        (**self).specification_version()
+    }
+
+    fn provider(&self) -> &str {
+        (**self).provider()
+    }
+    fn model_id(&self) -> &str {
+        (**self).model_id()
+    }
+
+    async fn supported_urls(&self) -> HashMap<String, Vec<String>> {
+        (**self).supported_urls().await
+    }
+
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse> {
+        (**self).do_generate(options).await
+    }
+
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse> {
+        (**self).do_stream(options).await
+    }
 }
 
 /// Response from do_generate
@@ -62,7 +320,7 @@ pub struct GenerateResponse {
 /// Response from do_stream
 pub struct StreamResponse {
     /// Stream of response parts
-    pub stream: std::pin::Pin<Box<dyn Stream<Item = Result<StreamPart, StreamError>> + Send>>,
+    pub stream: std::pin::Pin<Box<dyn Stream<Item = Result<StreamPart>> + Send>>,
     /// Information about the request
     pub request: Option<RequestInfo>,
     /// Information about the response
@@ -91,14 +349,6 @@ pub struct ResponseInfo {
     pub model_id: Option<String>,
 }
 
-/// Error during streaming
-#[derive(Debug, thiserror::Error)]
-pub enum StreamError {
-    /// Other streaming error
-    #[error("Stream error: {0}")]
-    Other(String),
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,17 +364,11 @@ mod tests {
             "dummy"
         }
 
-        async fn do_generate(
-            &self,
-            _opts: CallOptions,
-        ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_generate(&self, _opts: CallOptions) -> Result<GenerateResponse> {
             unimplemented!()
         }
 
-        async fn do_stream(
-            &self,
-            _opts: CallOptions,
-        ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_stream(&self, _opts: CallOptions) -> Result<StreamResponse> {
             unimplemented!()
         }
     }

@@ -1,4 +1,7 @@
-use ai_sdk_provider::*;
+use ai_sdk_provider::{
+    transcription_model, AudioInput, Result, TranscriptionModel, TranscriptionOptions,
+    TranscriptionResponse, TranscriptionSegment,
+};
 use ai_sdk_provider_utils::merge_headers_reqwest;
 use async_trait::async_trait;
 use reqwest::{multipart, Client};
@@ -93,10 +96,7 @@ impl TranscriptionModel for OpenAITranscriptionModel {
         &self.model_id
     }
 
-    async fn do_generate(
-        &self,
-        options: TranscriptionOptions,
-    ) -> Result<TranscriptionResponse, Box<dyn std::error::Error + Send + Sync>> {
+    async fn do_generate(&self, options: TranscriptionOptions) -> Result<TranscriptionResponse> {
         let warnings = Vec::new();
 
         // Parse provider-specific options

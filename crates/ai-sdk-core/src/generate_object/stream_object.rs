@@ -6,140 +6,154 @@
 use super::output_strategy::{
     OutputStrategy, PartialValidation, ValidationContext, ValidationResult,
 };
+use super::GenerationObjectConfig;
+use crate::error::StreamObjectError;
 use crate::retry::RetryPolicy;
 use crate::util::{is_deep_equal, parse_partial_json, ParseState};
 use ai_sdk_provider::language_model::{
-    CallOptions, FinishReason, LanguageModel, Message, ResponseFormat, StreamError, StreamPart,
-    Usage,
+    CallOptions, FinishReason, LanguageModel, Message, ResponseFormat, StreamPart, Usage,
 };
+use ai_sdk_provider::Result;
+use futures::future::BoxFuture;
 use futures::stream::{Stream, StreamExt};
 use serde_json::Value;
+use std::future::IntoFuture;
 use std::pin::Pin;
 use std::sync::Arc;
-use thiserror::Error;
 use tokio::sync::oneshot;
 
-/// Errors that can occur during streaming object generation.
-#[derive(Debug, Error)]
-pub enum StreamObjectError {
-    /// Missing model
-    #[error("Model is required")]
-    MissingModel,
-
-    /// Missing prompt
-    #[error("Prompt is required")]
-    MissingPrompt,
-
-    /// Missing output strategy
-    #[error("Output strategy is required")]
-    MissingOutputStrategy,
-
-    /// Model error
-    #[error("Model error: {0}")]
-    ModelError(Box<dyn std::error::Error + Send + Sync>),
-
-    /// Validation error
-    #[error("Validation failed: {0}")]
-    ValidationFailed(String),
-
-    /// Stream error
-    #[error("Stream error: {0}")]
-    StreamError(String),
-}
-
 /// Builder for streaming structured objects.
-pub struct StreamObjectBuilder<S: OutputStrategy> {
-    model: Option<Arc<dyn LanguageModel>>,
-    prompt: Option<Vec<Message>>,
-    output_strategy: Option<Arc<S>>,
-    schema_name: Option<String>,
-    schema_description: Option<String>,
-    temperature: Option<f32>,
-    max_tokens: Option<u32>,
-    retry_policy: RetryPolicy,
+pub struct StreamObjectBuilder<M, P, S> {
+    model: M,
+    prompt: P,
+    strategy: S,
+    config: GenerationObjectConfig,
 }
 
-impl<S: OutputStrategy + 'static> StreamObjectBuilder<S> {
+// 1. Initial State
+impl StreamObjectBuilder<(), (), ()> {
     /// Creates a new StreamObjectBuilder
     pub fn new() -> Self {
         Self {
-            model: None,
-            prompt: None,
-            output_strategy: None,
-            schema_name: None,
-            schema_description: None,
-            temperature: None,
-            max_tokens: None,
-            retry_policy: RetryPolicy::default(),
+            model: (),
+            prompt: (),
+            strategy: (),
+            config: GenerationObjectConfig::default(),
         }
     }
+}
 
-    /// Set the language model to use
-    pub fn model<M: LanguageModel + 'static>(mut self, model: M) -> Self {
-        self.model = Some(Arc::new(model));
-        self
+impl Default for StreamObjectBuilder<(), (), ()> {
+    fn default() -> Self {
+        Self::new()
     }
+}
 
-    /// Set the prompt from a string
-    pub fn prompt(mut self, prompt: impl Into<String>) -> Self {
-        let text = prompt.into();
-        self.prompt = Some(vec![Message::User {
-            content: vec![ai_sdk_provider::language_model::UserContentPart::Text { text }],
-        }]);
-        self
-    }
-
-    /// Set the prompt from messages
-    pub fn messages(mut self, messages: Vec<Message>) -> Self {
-        self.prompt = Some(messages);
-        self
-    }
-
-    /// Set the output strategy
-    pub fn output_strategy(mut self, strategy: S) -> Self {
-        self.output_strategy = Some(Arc::new(strategy));
-        self
-    }
-
+// 2. Configuration Setters
+impl<M, P, S> StreamObjectBuilder<M, P, S> {
     /// Set the schema name
     pub fn schema_name(mut self, name: impl Into<String>) -> Self {
-        self.schema_name = Some(name.into());
+        self.config.schema_name = Some(name.into());
         self
     }
 
     /// Set the schema description
     pub fn schema_description(mut self, description: impl Into<String>) -> Self {
-        self.schema_description = Some(description.into());
+        self.config.schema_description = Some(description.into());
         self
     }
 
     /// Set temperature (0.0 to 2.0)
     pub fn temperature(mut self, temperature: f32) -> Self {
-        self.temperature = Some(temperature);
+        self.config.temperature = Some(temperature);
         self
     }
 
     /// Set maximum tokens to generate
     pub fn max_tokens(mut self, max_tokens: u32) -> Self {
-        self.max_tokens = Some(max_tokens);
+        self.config.max_tokens = Some(max_tokens);
         self
     }
 
     /// Set retry policy
     pub fn retry_policy(mut self, retry_policy: RetryPolicy) -> Self {
-        self.retry_policy = retry_policy;
+        self.config.retry_policy = retry_policy;
         self
     }
+}
 
+// 3. State Transition: Set Model
+impl<P, S> StreamObjectBuilder<(), P, S> {
+    /// Set the language model to use
+    pub fn model<Mod: LanguageModel + 'static>(
+        self,
+        model: Mod,
+    ) -> StreamObjectBuilder<Arc<dyn LanguageModel>, P, S> {
+        StreamObjectBuilder {
+            model: Arc::new(model),
+            prompt: self.prompt,
+            strategy: self.strategy,
+            config: self.config,
+        }
+    }
+}
+
+// 4. State Transition: Set Prompt
+impl<M, S> StreamObjectBuilder<M, (), S> {
+    /// Set the prompt from a string
+    pub fn prompt(self, prompt: impl Into<String>) -> StreamObjectBuilder<M, Vec<Message>, S> {
+        let text = prompt.into();
+        let messages = vec![Message::User {
+            content: vec![ai_sdk_provider::language_model::UserContentPart::Text { text }],
+        }];
+        StreamObjectBuilder {
+            model: self.model,
+            prompt: messages,
+            strategy: self.strategy,
+            config: self.config,
+        }
+    }
+
+    /// Set the prompt from messages
+    pub fn messages(self, messages: Vec<Message>) -> StreamObjectBuilder<M, Vec<Message>, S> {
+        StreamObjectBuilder {
+            model: self.model,
+            prompt: messages,
+            strategy: self.strategy,
+            config: self.config,
+        }
+    }
+}
+
+// 5. State Transition: Set Output Strategy
+impl<M, P> StreamObjectBuilder<M, P, ()> {
+    /// Set the output strategy
+    pub fn output_strategy<Strat: OutputStrategy + 'static>(
+        self,
+        strategy: Strat,
+    ) -> StreamObjectBuilder<M, P, Arc<Strat>> {
+        StreamObjectBuilder {
+            model: self.model,
+            prompt: self.prompt,
+            strategy: Arc::new(strategy),
+            config: self.config,
+        }
+    }
+}
+
+// 6. Execution Logic
+impl<S> StreamObjectBuilder<Arc<dyn LanguageModel>, Vec<Message>, Arc<S>>
+where
+    S: OutputStrategy + 'static,
+{
     /// Execute the streaming object generation
     pub async fn execute(
         self,
-    ) -> Result<StreamObjectResult<S::Partial, S::Result>, StreamObjectError> {
-        let model = self.model.ok_or(StreamObjectError::MissingModel)?;
-        let messages = self.prompt.ok_or(StreamObjectError::MissingPrompt)?;
-        let strategy = self
-            .output_strategy
-            .ok_or(StreamObjectError::MissingOutputStrategy)?;
+    ) -> std::result::Result<StreamObjectResult<S::Partial, S::Result>, StreamObjectError> {
+        let model = self.model;
+        let messages = self.prompt;
+        let strategy = self.strategy;
+        let config = self.config;
 
         // Get schema from strategy
         let schema = strategy.json_schema().await;
@@ -149,26 +163,25 @@ impl<S: OutputStrategy + 'static> StreamObjectBuilder<S> {
             prompt: messages.clone(),
             response_format: Some(ResponseFormat::Json {
                 schema: schema.clone(),
-                name: self.schema_name,
-                description: self.schema_description,
+                name: config.schema_name,
+                description: config.schema_description,
             }),
-            temperature: self.temperature,
-            max_output_tokens: self.max_tokens,
+            temperature: config.temperature,
+            max_output_tokens: config.max_tokens,
             tools: None, // No tools in object mode
             tool_choice: None,
             ..Default::default()
         };
 
         // Call model streaming with retry
-        let stream_response = self
+        let stream_response = config
             .retry_policy
             .retry(|| {
                 let model = model.clone();
                 let options = options.clone();
                 async move { model.do_stream(options).await }
             })
-            .await
-            .map_err(StreamObjectError::ModelError)?;
+            .await?;
 
         // Create channels for final results
         let (object_tx, object_rx) = oneshot::channel();
@@ -186,14 +199,21 @@ impl<S: OutputStrategy + 'static> StreamObjectBuilder<S> {
     }
 }
 
-impl<S: OutputStrategy + 'static> Default for StreamObjectBuilder<S> {
-    fn default() -> Self {
-        Self::new()
+// 7. IntoFuture Implementation
+impl<S> IntoFuture for StreamObjectBuilder<Arc<dyn LanguageModel>, Vec<Message>, Arc<S>>
+where
+    S: OutputStrategy + 'static,
+{
+    type Output = std::result::Result<StreamObjectResult<S::Partial, S::Result>, StreamObjectError>;
+    type IntoFuture = BoxFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.execute())
     }
 }
 
 /// Creates a new StreamObjectBuilder
-pub fn stream_object<S: OutputStrategy + 'static>() -> StreamObjectBuilder<S> {
+pub fn stream_object() -> StreamObjectBuilder<(), (), ()> {
     StreamObjectBuilder::new()
 }
 
@@ -234,7 +254,7 @@ pub struct StreamObjectResult<P, R> {
 
 /// Creates a partial object stream from the model's stream.
 fn create_partial_stream<S: OutputStrategy + 'static>(
-    mut model_stream: Pin<Box<dyn Stream<Item = Result<StreamPart, StreamError>> + Send>>,
+    mut model_stream: Pin<Box<dyn Stream<Item = Result<StreamPart>> + Send>>,
     strategy: Arc<S>,
     object_tx: oneshot::Sender<S::Result>,
     usage_tx: oneshot::Sender<Usage>,

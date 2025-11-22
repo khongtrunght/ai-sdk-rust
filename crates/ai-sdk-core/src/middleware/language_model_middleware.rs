@@ -1,6 +1,7 @@
 use ai_sdk_provider::language_model::{
     CallOptions, GenerateResponse, LanguageModel, StreamResponse,
 };
+use ai_sdk_provider::Result;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use std::collections::HashMap;
@@ -44,7 +45,7 @@ pub trait LanguageModelMiddleware: Send + Sync {
         _call_type: CallType,
         params: CallOptions,
         _model: &dyn LanguageModel,
-    ) -> Result<CallOptions, Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<CallOptions> {
         Ok(params)
     }
 
@@ -58,7 +59,7 @@ pub trait LanguageModelMiddleware: Send + Sync {
         _do_stream: StreamFn,
         _params: &CallOptions,
         _model: &dyn LanguageModel,
-    ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<GenerateResponse> {
         do_generate().await
     }
 
@@ -72,7 +73,7 @@ pub trait LanguageModelMiddleware: Send + Sync {
         do_stream: StreamFn,
         _params: &CallOptions,
         _model: &dyn LanguageModel,
-    ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    ) -> Result<StreamResponse> {
         do_stream().await
     }
 }
@@ -87,21 +88,10 @@ pub enum CallType {
 }
 
 /// Function type for do_generate calls
-pub type GenerateFn = Arc<
-    dyn Fn()
-            -> BoxFuture<'static, Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>>>
-        + Send
-        + Sync,
->;
+pub type GenerateFn = Arc<dyn Fn() -> BoxFuture<'static, Result<GenerateResponse>> + Send + Sync>;
 
 /// Function type for do_stream calls
-pub type StreamFn = Arc<
-    dyn Fn() -> BoxFuture<
-            'static,
-            Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>>,
-        > + Send
-        + Sync,
->;
+pub type StreamFn = Arc<dyn Fn() -> BoxFuture<'static, Result<StreamResponse>> + Send + Sync>;
 
 #[cfg(test)]
 mod tests {

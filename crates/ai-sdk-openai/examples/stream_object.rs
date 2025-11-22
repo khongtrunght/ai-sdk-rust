@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Streaming story generation...\n");
 
     // Stream the object
-    let mut result = stream_object::<ObjectOutputStrategy<Story>>()
+    let mut result = stream_object()
         .model(model)
         .prompt(
             "Write a short science fiction story outline about a robot learning to feel emotions.",

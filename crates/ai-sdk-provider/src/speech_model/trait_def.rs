@@ -1,4 +1,5 @@
 use super::{SpeechGenerateOptions, SpeechGenerateResponse};
+use crate::Result;
 use async_trait::async_trait;
 
 /// Speech model specification version 3.
@@ -19,8 +20,5 @@ pub trait SpeechModel: Send + Sync {
     fn model_id(&self) -> &str;
 
     /// Generates speech audio from text.
-    async fn do_generate(
-        &self,
-        options: SpeechGenerateOptions,
-    ) -> Result<SpeechGenerateResponse, Box<dyn std::error::Error + Send + Sync>>;
+    async fn do_generate(&self, options: SpeechGenerateOptions) -> Result<SpeechGenerateResponse>;
 }

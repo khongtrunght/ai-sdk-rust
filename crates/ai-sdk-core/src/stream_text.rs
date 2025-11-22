@@ -1,5 +1,6 @@
-use crate::error::StreamTextError;
+use crate::error::GenerateError;
 use crate::tool::{Tool, ToolExecutor};
+use crate::Result;
 use ai_sdk_provider::language_model::{
     AssistantContentPart, CallOptions, Content, FinishReason, LanguageModel, Message, StreamPart,
     TextPart, Tool as ProviderTool, ToolCallPart, ToolChoice, ToolResultPart, Usage,
@@ -79,9 +80,9 @@ impl StreamTextBuilder {
     }
 
     /// Execute and return streaming result
-    pub async fn execute(self) -> Result<StreamTextResult, StreamTextError> {
-        let model = self.model.ok_or(StreamTextError::MissingModel)?;
-        let messages = self.prompt.ok_or(StreamTextError::MissingPrompt)?;
+    pub async fn execute(self) -> Result<StreamTextResult> {
+        let model = self.model.ok_or(GenerateError::MissingModel)?;
+        let messages = self.prompt.ok_or(GenerateError::MissingPrompt)?;
 
         let tool_executor = ToolExecutor::new(self.tools);
 
@@ -109,21 +110,17 @@ impl Default for StreamTextBuilder {
 
 /// Result containing the text stream
 pub struct StreamTextResult {
-    stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart, StreamTextError>> + Send>>,
+    stream: Pin<Box<dyn Stream<Item = Result<TextStreamPart>> + Send>>,
 }
 
 impl StreamTextResult {
     /// Get a mutable reference to the stream
-    pub fn stream_mut(
-        &mut self,
-    ) -> Pin<&mut (dyn Stream<Item = Result<TextStreamPart, StreamTextError>> + Send)> {
+    pub fn stream_mut(&mut self) -> Pin<&mut (dyn Stream<Item = Result<TextStreamPart>> + Send)> {
         self.stream.as_mut()
     }
 
     /// Consume self and return the underlying stream
-    pub fn into_stream(
-        self,
-    ) -> Pin<Box<dyn Stream<Item = Result<TextStreamPart, StreamTextError>> + Send>> {
+    pub fn into_stream(self) -> Pin<Box<dyn Stream<Item = Result<TextStreamPart>> + Send>> {
         self.stream
     }
 }
@@ -159,7 +156,7 @@ fn create_multi_step_stream(
     max_steps: u32,
     temperature: Option<f32>,
     max_tokens: Option<u32>,
-) -> impl Stream<Item = Result<TextStreamPart, StreamTextError>> {
+) -> impl Stream<Item = Result<TextStreamPart>> {
     stream! {
         let mut messages = initial_messages;
         let mut total_usage = Usage {
@@ -194,7 +191,7 @@ fn create_multi_step_stream(
             let stream_response = match model.do_stream(options).await {
                 Ok(resp) => resp,
                 Err(e) => {
-                    yield Err(StreamTextError::ModelError(format!("{:?}", e)));
+                    yield Err(GenerateError::ModelError(format!("{:?}", e)).into());
                     return;
                 }
             };
@@ -210,7 +207,7 @@ fn create_multi_step_stream(
                 let part = match part_result {
                     Ok(p) => p,
                     Err(e) => {
-                        yield Err(StreamTextError::StreamError(format!("{:?}", e)));
+                        yield Err(GenerateError::StreamError(format!("{:?}", e)).into());
                         return;
                     }
                 };

@@ -1,4 +1,5 @@
 use super::*;
+use crate::Result;
 use async_trait::async_trait;
 
 /// Main embedding model trait (v3 specification)
@@ -33,10 +34,7 @@ where
     /// Generates a list of embeddings for the given input values.
     ///
     /// Naming: "do" prefix to prevent accidental direct usage of the method by the user.
-    async fn do_embed(
-        &self,
-        options: EmbedOptions<VALUE>,
-    ) -> Result<EmbedResponse, Box<dyn std::error::Error + Send + Sync>>;
+    async fn do_embed(&self, options: EmbedOptions<VALUE>) -> Result<EmbedResponse>;
 }
 
 #[cfg(test)]
@@ -63,10 +61,7 @@ mod tests {
             true
         }
 
-        async fn do_embed(
-            &self,
-            _options: EmbedOptions<String>,
-        ) -> Result<EmbedResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_embed(&self, _options: EmbedOptions<String>) -> Result<EmbedResponse> {
             Ok(EmbedResponse {
                 embeddings: vec![vec![0.1, 0.2, 0.3]],
                 usage: Some(EmbeddingUsage { tokens: 10 }),

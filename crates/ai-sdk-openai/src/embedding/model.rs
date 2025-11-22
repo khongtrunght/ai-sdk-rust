@@ -2,7 +2,8 @@ use crate::{
     embedding::OpenAIEmbeddingProviderOptions,
     openai_config::{OpenAIConfig, OpenAIUrlOptions},
 };
-use ai_sdk_provider::*;
+use ai_sdk_core::{EmbeddingModel, EmbeddingUsage};
+use ai_sdk_provider::{embedding_model, EmbedOptions, EmbedResponse, Result};
 use ai_sdk_provider_utils::merge_headers_reqwest;
 use async_trait::async_trait;
 use reqwest::Client;
@@ -76,10 +77,7 @@ impl EmbeddingModel<String> for OpenAIEmbeddingModel {
         Self::SUPPORTS_PARALLEL_CALLS
     }
 
-    async fn do_embed(
-        &self,
-        options: EmbedOptions<String>,
-    ) -> Result<EmbedResponse, Box<dyn std::error::Error + Send + Sync>> {
+    async fn do_embed(&self, options: EmbedOptions<String>) -> Result<EmbedResponse> {
         // Check max embeddings limit
         if let Some(max) = self.max_embeddings_per_call().await {
             if options.values.len() > max {

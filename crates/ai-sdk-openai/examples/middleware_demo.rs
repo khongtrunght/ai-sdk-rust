@@ -20,7 +20,7 @@ use futures::StreamExt;
 use std::env;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Get API key from environment
     let api_key = env::var("OPENAI_API_KEY").expect("OPENAI_API_KEY must be set");
 

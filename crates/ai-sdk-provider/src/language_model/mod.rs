@@ -35,7 +35,5 @@ pub use response_metadata::ResponseMetadata;
 pub use stream::{CallWarning, StreamPart};
 pub use tool_result_output::{ContentPart, ToolResultOutput};
 pub use tools::{FunctionTool, ProviderDefinedTool, Tool, ToolChoice};
-pub use trait_def::{
-    GenerateResponse, LanguageModel, RequestInfo, ResponseInfo, StreamError, StreamResponse,
-};
+pub use trait_def::{GenerateResponse, LanguageModel, RequestInfo, ResponseInfo, StreamResponse};
 pub use usage::Usage;

@@ -22,7 +22,7 @@
 //!     steps: Vec<String>,
 //! }
 //!
-//! let result = generate_object::<ObjectOutputStrategy<Recipe>>()
+//! let result = generate_object()
 //!     .model(model)
 //!     .prompt("Generate a recipe for chocolate chip cookies")
 //!     .output_strategy(ObjectOutputStrategy::new(recipe_schema))
@@ -38,7 +38,7 @@
 //! use ai_sdk_core::generate_object::{stream_object, ObjectOutputStrategy, ObjectStreamPart};
 //! use tokio_stream::StreamExt;
 //!
-//! let mut result = stream_object::<ObjectOutputStrategy<Recipe>>()
+//! let mut result = stream_object()
 //!     .model(model)
 //!     .prompt("Generate a recipe for chocolate chip cookies")
 //!     .output_strategy(ObjectOutputStrategy::new(recipe_schema))
@@ -61,14 +61,28 @@ mod builder;
 mod output_strategy;
 mod stream_object;
 
-pub use builder::{
-    generate_object, GenerateObjectBuilder, GenerateObjectError, GenerateObjectResult,
-};
+pub use crate::error::{GenerateObjectError, StreamObjectError};
+pub use builder::{generate_object, GenerateObjectBuilder, GenerateObjectResult};
 pub use output_strategy::{
     ArrayOutputStrategy, EnumOutputStrategy, NoSchemaOutputStrategy, ObjectOutputStrategy,
     OutputStrategy, OutputType, PartialValidation, ValidationContext, ValidationError,
     ValidationResult,
 };
-pub use stream_object::{
-    stream_object, ObjectStreamPart, StreamObjectBuilder, StreamObjectError, StreamObjectResult,
-};
+pub use stream_object::{stream_object, ObjectStreamPart, StreamObjectBuilder, StreamObjectResult};
+
+use crate::retry::RetryPolicy;
+
+/// Configuration for object generation
+#[derive(Clone, Default)]
+pub struct GenerationObjectConfig {
+    /// Name of the schema (used for JSON mode)
+    pub schema_name: Option<String>,
+    /// Description of the schema (used for JSON mode)
+    pub schema_description: Option<String>,
+    /// Sampling temperature
+    pub temperature: Option<f32>,
+    /// Maximum number of tokens to generate
+    pub max_tokens: Option<u32>,
+    /// Policy for retrying failed requests
+    pub retry_policy: RetryPolicy,
+}

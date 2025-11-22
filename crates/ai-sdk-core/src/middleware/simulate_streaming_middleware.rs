@@ -2,6 +2,7 @@ use super::language_model_middleware::{GenerateFn, LanguageModelMiddleware, Stre
 use ai_sdk_provider::language_model::{
     CallOptions, Content, LanguageModel, ResponseMetadata, StreamPart, StreamResponse,
 };
+use ai_sdk_provider::Result;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -20,7 +21,7 @@ impl LanguageModelMiddleware for SimulateStreamingMiddleware {
         _do_stream: StreamFn,
         _params: &CallOptions,
         _model: &dyn LanguageModel,
-    ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    ) -> Result<StreamResponse> {
         // Call do_generate instead of do_stream
         let result = do_generate().await?;
 
@@ -194,17 +195,10 @@ mod tests {
             fn model_id(&self) -> &str {
                 "dummy"
             }
-            async fn do_generate(
-                &self,
-                _opts: CallOptions,
-            ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+            async fn do_generate(&self, _opts: CallOptions) -> Result<GenerateResponse> {
                 unimplemented!()
             }
-            async fn do_stream(
-                &self,
-                _opts: CallOptions,
-            ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>>
-            {
+            async fn do_stream(&self, _opts: CallOptions) -> Result<StreamResponse> {
                 unimplemented!()
             }
         }
@@ -223,7 +217,7 @@ mod tests {
             .collect::<Vec<_>>()
             .await
             .into_iter()
-            .collect::<Result<Vec<_>, _>>()
+            .collect::<Result<Vec<_>>>()
             .unwrap();
 
         // Verify stream structure
@@ -280,17 +274,10 @@ mod tests {
             fn model_id(&self) -> &str {
                 "dummy"
             }
-            async fn do_generate(
-                &self,
-                _opts: CallOptions,
-            ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+            async fn do_generate(&self, _opts: CallOptions) -> Result<GenerateResponse> {
                 unimplemented!()
             }
-            async fn do_stream(
-                &self,
-                _opts: CallOptions,
-            ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>>
-            {
+            async fn do_stream(&self, _opts: CallOptions) -> Result<StreamResponse> {
                 unimplemented!()
             }
         }
@@ -308,7 +295,7 @@ mod tests {
             .collect::<Vec<_>>()
             .await
             .into_iter()
-            .collect::<Result<Vec<_>, _>>()
+            .collect::<Result<Vec<_>>>()
             .unwrap();
 
         // Should have: StreamStart, TextStart, TextDelta, TextEnd, ToolCall, Finish

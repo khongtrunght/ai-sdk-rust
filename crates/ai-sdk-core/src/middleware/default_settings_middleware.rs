@@ -1,5 +1,6 @@
 use super::language_model_middleware::{CallType, LanguageModelMiddleware};
 use ai_sdk_provider::language_model::{CallOptions, LanguageModel};
+use ai_sdk_provider::Result;
 use async_trait::async_trait;
 
 /// Middleware that applies default settings to call options
@@ -24,7 +25,7 @@ impl LanguageModelMiddleware for DefaultSettingsMiddleware {
         _call_type: CallType,
         params: CallOptions,
         _model: &dyn LanguageModel,
-    ) -> Result<CallOptions, Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<CallOptions> {
         Ok(merge_call_options(&self.settings, &params))
     }
 }
@@ -163,10 +164,7 @@ mod tests {
                 "dummy"
             }
 
-            async fn do_generate(
-                &self,
-                _opts: CallOptions,
-            ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+            async fn do_generate(&self, _opts: CallOptions) -> Result<GenerateResponse> {
                 Ok(GenerateResponse {
                     content: vec![Content::Text(TextPart {
                         text: "test".to_string(),
@@ -184,10 +182,7 @@ mod tests {
             async fn do_stream(
                 &self,
                 _opts: CallOptions,
-            ) -> Result<
-                ai_sdk_provider::language_model::StreamResponse,
-                Box<dyn std::error::Error + Send + Sync + 'static>,
-            > {
+            ) -> Result<ai_sdk_provider::language_model::StreamResponse> {
                 unimplemented!()
             }
         }

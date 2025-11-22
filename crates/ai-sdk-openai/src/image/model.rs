@@ -1,4 +1,8 @@
-use ai_sdk_provider::*;
+use ai_sdk_core::JsonValue;
+use ai_sdk_provider::{
+    image_model, ImageCallWarning, ImageData, ImageGenerateOptions, ImageGenerateResponse,
+    ImageModel, ImageProviderMetadata, JsonObject, Result,
+};
 use ai_sdk_provider_utils::merge_headers_reqwest;
 use async_trait::async_trait;
 use reqwest::Client;
@@ -72,10 +76,7 @@ impl ImageModel for OpenAIImageModel {
         }
     }
 
-    async fn do_generate(
-        &self,
-        options: ImageGenerateOptions,
-    ) -> Result<ImageGenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+    async fn do_generate(&self, options: ImageGenerateOptions) -> Result<ImageGenerateResponse> {
         let mut warnings = Vec::new();
 
         // Check unsupported settings

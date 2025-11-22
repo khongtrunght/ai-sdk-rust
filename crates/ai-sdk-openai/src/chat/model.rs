@@ -1,8 +1,9 @@
+use ai_sdk_core::{CallOptions, Content, FinishReason, LanguageModel, Usage};
 use ai_sdk_provider::language_model::{
-    AssistantContentPart, Message, ResponseInfo, SourcePart, SourceType, StreamError, TextPart,
+    self, AssistantContentPart, Message, ResponseInfo, SourcePart, SourceType, TextPart,
     ToolCallPart, UserContentPart,
 };
-use ai_sdk_provider::*;
+use ai_sdk_provider::{GenerateResponse, Result, StreamPart, StreamResponse};
 use ai_sdk_provider_utils::merge_headers_reqwest;
 use async_stream::stream;
 use async_trait::async_trait;
@@ -10,6 +11,8 @@ use futures::stream::StreamExt;
 use log::warn;
 use reqwest::Client;
 use std::collections::HashMap;
+
+use crate::error::OpenAIError;
 
 use crate::model_detection::{
     is_reasoning_model, is_search_preview_model, supports_flex_processing,
@@ -324,10 +327,7 @@ impl LanguageModel for OpenAIChatModel {
         urls
     }
 
-    async fn do_generate(
-        &self,
-        options: CallOptions,
-    ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse> {
         // Extract OpenAI-specific options
         let openai_opts = OpenAIChatOptions::from_provider_options(&options.provider_options);
 
@@ -421,10 +421,11 @@ impl LanguageModel for OpenAIChatModel {
             .await?;
 
         if !response.status().is_success() {
-            return Err(Box::new(crate::error::OpenAIError::ApiError {
+            return Err(crate::error::OpenAIError::ApiError {
                 message: format!("API returned status {}", response.status()),
                 status_code: Some(response.status().as_u16()),
-            }));
+            }
+            .into());
         }
 
         // Capture headers before consuming response
@@ -590,10 +591,7 @@ impl LanguageModel for OpenAIChatModel {
         })
     }
 
-    async fn do_stream(
-        &self,
-        options: CallOptions,
-    ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse> {
         // Extract OpenAI-specific options
         let openai_opts = OpenAIChatOptions::from_provider_options(&options.provider_options);
 
@@ -690,10 +688,11 @@ impl LanguageModel for OpenAIChatModel {
 
         let status = response.status();
         if !status.is_success() {
-            return Err(Box::new(crate::error::OpenAIError::ApiError {
+            return Err(crate::error::OpenAIError::ApiError {
                 message: format!("API returned status {}", status),
                 status_code: Some(status.as_u16()),
-            }));
+            }
+            .into());
         }
 
         let stream_impl = stream! {
@@ -844,7 +843,7 @@ impl LanguageModel for OpenAIChatModel {
                         }
                     }
                     Err(e) => {
-                        yield Err(StreamError::Other(format!("Stream error: {}", e)));
+                        yield Err(OpenAIError::NetworkError(e).into());
                         break;
                     }
                 }

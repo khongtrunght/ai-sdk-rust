@@ -2,6 +2,7 @@ use super::language_model_middleware::{CallType, GenerateFn, LanguageModelMiddle
 use ai_sdk_provider::language_model::{
     CallOptions, GenerateResponse, LanguageModel, StreamResponse,
 };
+use ai_sdk_provider::Result;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -86,10 +87,7 @@ impl LanguageModel for WrappedLanguageModel {
             })
     }
 
-    async fn do_generate(
-        &self,
-        options: CallOptions,
-    ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+    async fn do_generate(&self, options: CallOptions) -> Result<GenerateResponse> {
         // Transform params
         let transformed = self
             .middleware
@@ -126,10 +124,7 @@ impl LanguageModel for WrappedLanguageModel {
             .await
     }
 
-    async fn do_stream(
-        &self,
-        options: CallOptions,
-    ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    async fn do_stream(&self, options: CallOptions) -> Result<StreamResponse> {
         // Transform params
         let transformed = self
             .middleware
@@ -184,10 +179,7 @@ mod tests {
             "dummy"
         }
 
-        async fn do_generate(
-            &self,
-            _opts: CallOptions,
-        ) -> Result<GenerateResponse, Box<dyn std::error::Error + Send + Sync>> {
+        async fn do_generate(&self, _opts: CallOptions) -> Result<GenerateResponse> {
             Ok(GenerateResponse {
                 content: vec![Content::Text(TextPart {
                     text: "test".to_string(),
@@ -202,10 +194,7 @@ mod tests {
             })
         }
 
-        async fn do_stream(
-            &self,
-            _opts: CallOptions,
-        ) -> Result<StreamResponse, Box<dyn std::error::Error + Send + Sync + 'static>> {
+        async fn do_stream(&self, _opts: CallOptions) -> Result<StreamResponse> {
             unimplemented!()
         }
     }

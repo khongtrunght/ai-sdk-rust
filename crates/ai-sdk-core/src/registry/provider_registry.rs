@@ -6,9 +6,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::error::RegistryError;
 use ai_sdk_provider::{EmbeddingModel, ImageModel, LanguageModel, ProviderV3};
-
-use super::error::RegistryError;
 
 /// Provider registry trait for managing multiple providers.
 ///
