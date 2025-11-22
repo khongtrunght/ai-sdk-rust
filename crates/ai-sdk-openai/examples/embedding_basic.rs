@@ -1,5 +1,5 @@
 use ai_sdk_openai::OpenAIProvider;
-use ai_sdk_provider::{EmbedOptions, ProviderV3};
+use ai_sdk_provider::{EmbeddingModel, ProviderV3};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -11,16 +11,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .text_embedding_model("text-embedding-3-small")
         .unwrap();
 
-    let options = EmbedOptions {
-        values: vec![
+    // let response = model.do_embed(options).await?;
+    let response = model
+        .embed(vec![
             "The cat sat on the mat".into(),
             "A feline rested on the rug".into(),
-        ],
-        provider_options: None,
-        headers: None,
-    };
-
-    let response = model.do_embed(options).await?;
+        ])
+        .await?;
 
     println!("Generated {} embeddings", response.embeddings.len());
     println!("Embedding dimension: {}", response.embeddings[0].len());
