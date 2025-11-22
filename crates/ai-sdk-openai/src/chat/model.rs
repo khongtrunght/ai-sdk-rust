@@ -421,9 +421,11 @@ impl LanguageModel for OpenAIChatModel {
             .await?;
 
         if !response.status().is_success() {
+            let status_code = response.status().as_u16();
+            let message = response.text().await.unwrap();
             return Err(crate::error::OpenAIError::ApiError {
-                message: format!("API returned status {}", response.status()),
-                status_code: Some(response.status().as_u16()),
+                message,
+                status_code: Some(status_code),
             }
             .into());
         }
