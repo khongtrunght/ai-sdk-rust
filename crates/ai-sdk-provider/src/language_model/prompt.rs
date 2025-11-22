@@ -1,8 +1,118 @@
 use super::content::*;
-use serde::{Deserialize, Serialize};
+use crate::Error;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use std::ops::{Deref, DerefMut};
 
-/// A prompt is a sequence of messages
-pub type Prompt = Vec<Message>;
+/// A strictly typed Prompt container.
+/// This wraps Vec<Message> to allow for flexible conversion traits.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Prompt(Vec<Message>);
+
+impl Prompt {
+    /// Create a new empty prompt
+    pub fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Create from a single message
+    pub fn from_message(message: Message) -> Self {
+        Self(vec![message])
+    }
+}
+
+// 1. Enable standard "Vec" methods (len, push, iter) via Deref
+// This makes the struct behave like a Vec for the user!
+impl Deref for Prompt {
+    type Target = Vec<Message>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Prompt {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+// 2. Allow creating a Prompt from a String (assumes User role)
+impl From<String> for Prompt {
+    fn from(s: String) -> Self {
+        Prompt(vec![Message::User {
+            content: vec![UserContentPart::Text { text: s }],
+        }])
+    }
+}
+
+impl From<&str> for Prompt {
+    fn from(s: &str) -> Self {
+        Prompt::from(s.to_string())
+    }
+}
+
+// 3. Allow creating a Prompt from a raw Vec<Message>
+impl From<Vec<Message>> for Prompt {
+    fn from(v: Vec<Message>) -> Self {
+        Prompt(v)
+    }
+}
+
+// 4. Allow creating a Prompt from a single Message
+impl From<Message> for Prompt {
+    fn from(m: Message) -> Self {
+        Prompt(vec![m])
+    }
+}
+
+// 5. Allow creating a Prompt from serde_json::Value (The flexible part)
+impl TryFrom<Value> for Prompt {
+    type Error = Error;
+
+    fn try_from(value: Value) -> std::result::Result<Self, Self::Error> {
+        match value {
+            // Case 1: Simple String -> User Message
+            Value::String(s) => Ok(Prompt::from(s)),
+
+            // Case 2: Array of Objects -> Vec<Message>
+            Value::Array(arr) => {
+                // Assumes your Message struct derives Deserialize
+                let messages: Vec<Message> = serde_json::from_value(Value::Array(arr))
+                    .map_err(|e| format!("Invalid prompt array: {}", e))?;
+                Ok(Prompt(messages))
+            }
+
+            // Case 3: Single Object -> Single Message
+            Value::Object(obj) => {
+                let message: Message = serde_json::from_value(Value::Object(obj))
+                    .map_err(|e| format!("Invalid prompt object: {}", e))?;
+                Ok(Prompt(vec![message]))
+            }
+
+            _ => Err("JSON must be a string, object, or array of messages".into()),
+        }
+    }
+}
+
+/// Custom deserializer for user content that accepts both string and array
+fn deserialize_user_content<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Vec<UserContentPart>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    match value {
+        Value::String(s) => Ok(vec![UserContentPart::Text { text: s }]),
+        Value::Array(arr) => {
+            serde_json::from_value(Value::Array(arr)).map_err(serde::de::Error::custom)
+        }
+        _ => Err(serde::de::Error::custom(
+            "User content must be a string or an array of content parts",
+        )),
+    }
+}
 
 /// A message in the conversation
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16,6 +126,7 @@ pub enum Message {
     /// User message from the human
     User {
         /// The user message content parts
+        #[serde(deserialize_with = "deserialize_user_content")]
         content: Vec<UserContentPart>,
     },
     /// Assistant message from the AI
@@ -77,6 +188,7 @@ pub enum AssistantContentPart {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn test_message_system() {
@@ -120,5 +232,131 @@ mod tests {
         let json = serde_json::to_value(&part).unwrap();
         assert_eq!(json["type"], "file");
         assert_eq!(json["media_type"], "image/jpeg");
+    }
+
+    #[test]
+    fn test_prompt_struct() {
+        let mut prompt = Prompt::new();
+        assert!(prompt.is_empty());
+
+        prompt.push(Message::System {
+            content: "test".into(),
+        });
+        assert_eq!(prompt.len(), 1);
+    }
+
+    #[test]
+    fn test_prompt_from_string() {
+        let prompt: Prompt = "Hello".into();
+        assert_eq!(prompt.len(), 1);
+        match &prompt[0] {
+            Message::User { content } => match &content[0] {
+                UserContentPart::Text { text } => assert_eq!(text, "Hello"),
+                _ => panic!("Expected text content"),
+            },
+            _ => panic!("Expected user message"),
+        }
+    }
+
+    #[test]
+    fn test_prompt_from_vec() {
+        let v = vec![Message::System {
+            content: "s".into(),
+        }];
+        let prompt: Prompt = v.into();
+        assert_eq!(prompt.len(), 1);
+    }
+
+    #[test]
+    fn test_try_from_json_string() {
+        let json = json!("Hello world");
+        let prompt: Prompt = json.try_into().unwrap();
+        assert_eq!(prompt.len(), 1);
+        match &prompt[0] {
+            Message::User { content } => match &content[0] {
+                UserContentPart::Text { text } => assert_eq!(text, "Hello world"),
+                _ => panic!("Expected text content"),
+            },
+            _ => panic!("Expected user message"),
+        }
+    }
+
+    #[test]
+    fn test_try_from_json_object() {
+        let json = json!({
+            "role": "system",
+            "content": "You are helpful"
+        });
+        let prompt: Prompt = json.try_into().unwrap();
+        assert_eq!(prompt.len(), 1);
+        match &prompt[0] {
+            Message::System { content } => assert_eq!(content, "You are helpful"),
+            _ => panic!("Expected system message"),
+        }
+    }
+
+    #[test]
+    fn test_try_from_json_array() {
+        let json = json!([
+            {
+                "role": "system",
+                "content": "System"
+            },
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "User"
+                    }
+                ]
+            }
+        ]);
+        let prompt: Prompt = json.try_into().unwrap();
+        assert_eq!(prompt.len(), 2);
+    }
+
+    #[test]
+    fn test_try_from_invalid_json() {
+        let json = json!(123); // Invalid type
+        let result: Result<Prompt, _> = json.try_into();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_message_user_string_content() {
+        let json = json!({
+            "role": "user",
+            "content": "Hello world"
+        });
+        let msg: Message = serde_json::from_value(json).unwrap();
+        match msg {
+            Message::User { content } => {
+                assert_eq!(content.len(), 1);
+                match &content[0] {
+                    UserContentPart::Text { text } => assert_eq!(text, "Hello world"),
+                    _ => panic!("Expected text content"),
+                }
+            }
+            _ => panic!("Expected user message"),
+        }
+    }
+
+    #[test]
+    fn test_message_user_array_content() {
+        let json = json!({
+            "role": "user",
+            "content": [
+                { "type": "text", "text": "Hello" },
+                { "type": "text", "text": "World" }
+            ]
+        });
+        let msg: Message = serde_json::from_value(json).unwrap();
+        match msg {
+            Message::User { content } => {
+                assert_eq!(content.len(), 2);
+            }
+            _ => panic!("Expected user message"),
+        }
     }
 }

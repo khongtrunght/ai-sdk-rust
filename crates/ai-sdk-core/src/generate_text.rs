@@ -167,7 +167,7 @@ impl GenerateTextBuilder<Arc<dyn LanguageModel>, Vec<Message>> {
         for step_index in 0..max_steps {
             // Prepare call options
             let mut options = CallOptions {
-                prompt: messages.clone(),
+                prompt: messages.clone().into(),
                 temperature,
                 max_output_tokens: max_tokens,
                 ..Default::default()

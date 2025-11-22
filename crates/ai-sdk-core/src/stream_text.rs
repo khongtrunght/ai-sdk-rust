@@ -170,7 +170,7 @@ fn create_multi_step_stream(
         for step_index in 0..max_steps {
             // Prepare options
             let mut options = CallOptions {
-                prompt: messages.clone(),
+                prompt: messages.clone().into(),
                 temperature,
                 max_output_tokens: max_tokens,
                 ..Default::default()

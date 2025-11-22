@@ -53,7 +53,8 @@ async fn test_send_max_completion_tokens_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -115,7 +116,8 @@ async fn test_send_prediction_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -168,7 +170,8 @@ async fn test_send_store_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -226,7 +229,8 @@ async fn test_send_metadata_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -282,7 +286,8 @@ async fn test_send_prompt_cache_key_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -338,7 +343,8 @@ async fn test_send_safety_identifier_extension() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -394,7 +400,8 @@ async fn test_service_tier_flex_processing() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -451,7 +458,8 @@ async fn test_service_tier_priority_processing() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })

@@ -47,7 +47,8 @@ async fn test_no_response_format_for_text() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Text),
             ..Default::default()
         })
@@ -96,7 +97,8 @@ async fn test_forward_json_as_json_object_without_schema() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Json {
                 schema: None,
                 name: None,
@@ -154,7 +156,8 @@ async fn test_forward_json_as_json_object_when_structured_outputs_disabled() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             response_format: Some(ResponseFormat::Json {
                 schema: Some(json!({
@@ -216,7 +219,8 @@ async fn test_forward_json_response_format_as_json_schema() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Json {
                 schema: Some(json!({
                     "type": "object",
@@ -282,7 +286,8 @@ async fn test_use_json_schema_strict_with_response_format_json() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Json {
                 schema: Some(json!({
                     "type": "object",
@@ -341,7 +346,8 @@ async fn test_set_name_and_description_with_response_format_json() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Json {
                 schema: Some(json!({
                     "type": "object",
@@ -408,7 +414,8 @@ async fn test_allow_undefined_schema_with_response_format_json() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             response_format: Some(ResponseFormat::Json {
                 schema: None,
                 name: Some("test-name".to_string()),
@@ -482,7 +489,8 @@ async fn test_set_strict_with_tool_calls_when_structured_outputs_enabled() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             tools: Some(vec![tool]),
             tool_choice: Some(ToolChoice::Required),
             ..Default::default()
@@ -563,7 +571,8 @@ async fn test_tools_without_structured_outputs() {
                 content: vec![UserContentPart::Text {
                     text: "What's the weather in San Francisco?".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             tools: Some(vec![tool]),
             ..Default::default()
         })

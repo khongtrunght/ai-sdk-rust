@@ -44,7 +44,8 @@ async fn test_pass_model_and_messages() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -113,7 +114,8 @@ async fn test_pass_settings() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -166,7 +168,8 @@ async fn test_pass_reasoning_effort_from_provider_metadata() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -219,7 +222,8 @@ async fn test_pass_reasoning_effort_from_settings() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -272,7 +276,8 @@ async fn test_pass_text_verbosity_setting() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -332,7 +337,8 @@ async fn test_pass_tools_and_tool_choice() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             tools: Some(vec![tool]),
             tool_choice: Some(ToolChoice::Tool {
                 tool_name: "test-tool".to_string(),
@@ -386,7 +392,8 @@ async fn test_pass_headers() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             headers: Some(headers),
             ..Default::default()
         })
@@ -454,7 +461,8 @@ async fn test_parse_tool_results() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             tools: Some(vec![tool]),
             tool_choice: Some(ToolChoice::Tool {
                 tool_name: "test-tool".to_string(),

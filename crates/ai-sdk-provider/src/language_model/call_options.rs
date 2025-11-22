@@ -98,7 +98,8 @@ mod tests {
         let opts = CallOptions {
             prompt: vec![Message::System {
                 content: "test".into(),
-            }],
+            }]
+            .into(),
             temperature: Some(0.7),
             max_output_tokens: Some(1000),
             ..Default::default()

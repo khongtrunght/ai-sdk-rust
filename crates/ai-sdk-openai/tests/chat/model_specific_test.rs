@@ -45,7 +45,8 @@ async fn test_convert_max_output_tokens_to_max_completion_tokens() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             max_output_tokens: Some(1000),
             ..Default::default()
         })
@@ -110,7 +111,8 @@ async fn test_flex_processing_for_o4_mini() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             provider_options: Some(provider_options),
             ..Default::default()
         })
@@ -163,7 +165,8 @@ async fn test_developer_messages_for_o1() {
                         text: "Hello".to_string(),
                     }],
                 },
-            ],
+            ]
+            .into(),
             ..Default::default()
         })
         .await
@@ -227,7 +230,8 @@ async fn test_reasoning_tokens_in_metadata() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await

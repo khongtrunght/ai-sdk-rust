@@ -26,7 +26,8 @@ async fn test_stream_text_delta() {
             content: vec![UserContentPart::Text {
                 text: "Say 'Hello, Rust!'".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -88,7 +89,8 @@ async fn test_stream_tool_deltas() {
             content: vec![UserContentPart::Text {
                 text: "What's the weather in Tokyo?".into(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(vec![tool]),
         ..Default::default()
     };
@@ -127,7 +129,8 @@ async fn test_stream_usage_information() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -171,7 +174,8 @@ async fn test_stream_finish_reason() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -232,7 +236,8 @@ async fn test_stream_with_custom_headers() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         headers: Some(headers),
         ..Default::default()
     };
@@ -275,7 +280,8 @@ async fn test_stream_with_provider_options() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         provider_options: Some(provider_options),
         ..Default::default()
     };
@@ -325,7 +331,8 @@ async fn test_stream_multiple_tool_calls() {
             content: vec![UserContentPart::Text {
                 text: "What's the weather and time in Tokyo?".into(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(tools),
         ..Default::default()
     };
@@ -372,7 +379,8 @@ async fn test_stream_cached_tokens() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -417,7 +425,8 @@ async fn test_stream_reasoning_tokens() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -455,7 +464,8 @@ async fn test_stream_with_temperature() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         temperature: Some(0.7),
         ..Default::default()
     };
@@ -492,7 +502,8 @@ async fn test_stream_with_max_tokens() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         max_output_tokens: Some(100),
         ..Default::default()
     };
@@ -527,7 +538,8 @@ async fn test_stream_annotations() {
             content: vec![UserContentPart::Text {
                 text: "Search for information".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -563,7 +575,8 @@ async fn test_stream_empty_response() {
     let options = CallOptions {
         prompt: vec![Message::User {
             content: vec![UserContentPart::Text { text: "".into() }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 
@@ -610,7 +623,8 @@ async fn test_stream_service_tier_flex() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         provider_options: Some(provider_options),
         ..Default::default()
     };
@@ -656,7 +670,8 @@ async fn test_stream_logit_bias() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         provider_options: Some(provider_options),
         ..Default::default()
     };
@@ -690,7 +705,8 @@ async fn test_stream_stop_sequences() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         stop_sequences: Some(vec!["STOP".to_string(), "END".to_string()]),
         ..Default::default()
     };
@@ -724,7 +740,8 @@ async fn test_stream_presence_penalty() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         presence_penalty: Some(0.5),
         frequency_penalty: Some(0.3),
         ..Default::default()
@@ -759,7 +776,8 @@ async fn test_stream_seed() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         seed: Some(12345),
         ..Default::default()
     };
@@ -793,7 +811,8 @@ async fn test_stream_response_metadata() {
             content: vec![UserContentPart::Text {
                 text: "Hello".into(),
             }],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
 

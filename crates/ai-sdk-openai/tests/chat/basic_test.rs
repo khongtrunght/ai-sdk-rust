@@ -24,7 +24,8 @@ async fn test_openai_generate_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "Say 'Hello, Rust!'".into(),
             }],
-        }],
+        }]
+        .into(),
         temperature: Some(0.0),
         max_output_tokens: Some(10),
         ..Default::default()
@@ -81,7 +82,8 @@ async fn test_openai_stream_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "Say 'Hello, Rust!'".into(),
             }],
-        }],
+        }]
+        .into(),
         temperature: Some(0.0),
         max_output_tokens: Some(50),
         ..Default::default()
@@ -157,7 +159,8 @@ async fn test_extract_usage() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -219,7 +222,8 @@ async fn test_send_request_body() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -266,7 +270,8 @@ async fn test_additional_response_information() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -321,7 +326,8 @@ async fn test_support_partial_usage() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -388,7 +394,8 @@ async fn test_extract_logprobs() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -453,7 +460,8 @@ async fn test_extract_finish_reason() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -501,7 +509,8 @@ async fn test_unknown_finish_reason() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -559,7 +568,8 @@ async fn test_expose_raw_response_headers() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await

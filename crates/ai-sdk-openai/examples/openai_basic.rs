@@ -1,6 +1,6 @@
 use ai_sdk_openai::*;
-use ai_sdk_provider::language_model::{Message, UserContentPart};
 use ai_sdk_provider::*;
+use serde_json::json;
 
 #[tokio::main]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -10,20 +10,20 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error + Send + Sy
     let provider = OpenAIProvider::builder().with_api_key(api_key).build();
     let model = provider.language_model("gpt-4").unwrap();
 
-    let messages = vec![
-        Message::System {
-            content: "You are a helpful assistant.".into(),
-        },
-        Message::User {
-            content: vec![UserContentPart::Text {
-                text: "What is Rust?".into(),
-            }],
-        },
-    ];
-
     println!("Generating response...");
     let response = model
-        .generate(messages)
+        .generate(json!(
+            [
+            {
+                "role": "system",
+                "content": "You are a helpful assistant",
+            },
+            {
+                "role": "user",
+                "content": "What is Rust?"
+            }
+            ]
+        ))
         .temperature(0.7)
         .max_tokens(100)
         .await?;

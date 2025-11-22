@@ -41,7 +41,8 @@ async fn test_tool_calling_non_streaming_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "What's the weather in Tokyo?".to_string(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(vec![tool]),
         tool_choice: Some(ToolChoice::Auto),
         ..Default::default()
@@ -128,7 +129,8 @@ async fn test_tool_calling_streaming_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "Calculate 15 * 7".to_string(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(vec![tool]),
         tool_choice: Some(ToolChoice::Auto),
         ..Default::default()
@@ -229,7 +231,8 @@ async fn test_multiple_tools_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "What's the weather and time in Paris?".to_string(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(vec![weather_tool, time_tool]),
         tool_choice: Some(ToolChoice::Auto),
         ..Default::default()
@@ -316,7 +319,8 @@ async fn test_no_tool_calls_when_not_needed_with_fixture() {
             content: vec![UserContentPart::Text {
                 text: "Hello, how are you?".to_string(),
             }],
-        }],
+        }]
+        .into(),
         tools: Some(vec![tool]),
         tool_choice: Some(ToolChoice::Auto),
         ..Default::default()

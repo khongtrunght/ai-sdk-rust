@@ -160,7 +160,7 @@ where
 
         // Prepare call options
         let options = CallOptions {
-            prompt: messages.clone(),
+            prompt: messages.clone().into(),
             response_format: Some(ResponseFormat::Json {
                 schema: schema.clone(),
                 name: config.schema_name,

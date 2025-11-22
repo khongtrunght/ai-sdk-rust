@@ -55,7 +55,8 @@ async fn test_parse_annotations_citations() {
                 content: vec![UserContentPart::Text {
                     text: "Search for information".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -119,7 +120,8 @@ async fn test_cached_tokens_in_prompt_details() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -178,7 +180,8 @@ async fn test_prediction_tokens_in_metadata() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -258,7 +261,8 @@ async fn test_audio_tokens_in_metadata() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await
@@ -312,7 +316,8 @@ async fn test_system_fingerprint_in_metadata() {
                 content: vec![UserContentPart::Text {
                     text: "Hello".to_string(),
                 }],
-            }],
+            }]
+            .into(),
             ..Default::default()
         })
         .await

@@ -1,9 +1,10 @@
 use super::*;
-use crate::{Result, SharedHeaders, SharedProviderMetadata};
+use crate::{Error, Result, SharedHeaders, SharedProviderMetadata};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
+use std::sync::Arc;
 use tokio_stream::Stream;
 
 macro_rules! impl_call_options {
@@ -94,16 +95,25 @@ macro_rules! impl_call_options {
 pub struct GenerateBuilder<'a, M: LanguageModel + ?Sized> {
     model: &'a M,
     options: CallOptions,
+    init_error: Option<Arc<Error>>,
 }
 
 impl<'a, M: LanguageModel + ?Sized> GenerateBuilder<'a, M> {
     /// Create a new generate builder
-    pub fn new(model: &'a M, prompt: Prompt) -> Self {
-        Self {
-            model,
-            options: CallOptions {
-                prompt,
-                ..Default::default()
+    pub fn new(model: &'a M, prompt_result: std::result::Result<Prompt, Error>) -> Self {
+        match prompt_result {
+            Ok(prompt) => Self {
+                model,
+                options: CallOptions {
+                    prompt,
+                    ..Default::default()
+                },
+                init_error: None,
+            },
+            Err(e) => Self {
+                model,
+                options: CallOptions::default(),
+                init_error: Some(Arc::new(e)),
             },
         }
     }
@@ -112,6 +122,13 @@ impl<'a, M: LanguageModel + ?Sized> GenerateBuilder<'a, M> {
 
     /// Send the generation request
     pub async fn send(self) -> Result<GenerateResponse> {
+        if let Some(err) = self.init_error {
+            // We have to return the error. Since we can't move out of Arc,
+            // and Error is a Box<dyn std::error::Error>, we can recreate it
+            // from the string representation if we can't clone it.
+            // Or better, we just return a new generic error wrapping the old one.
+            return Err(format!("Initialization error: {}", err).into());
+        }
         self.model.do_generate(self.options).await
     }
 }
@@ -122,7 +139,12 @@ impl<'a, M: LanguageModel + ?Sized> IntoFuture for GenerateBuilder<'a, M> {
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move { self.model.do_generate(self.options).await })
+        if let Some(err) = self.init_error {
+            return Box::pin(async move { Err(format!("Initialization error: {}", err).into()) });
+        }
+        let model = self.model;
+        let options = self.options;
+        Box::pin(async move { model.do_generate(options).await })
     }
 }
 
@@ -131,16 +153,25 @@ impl<'a, M: LanguageModel + ?Sized> IntoFuture for GenerateBuilder<'a, M> {
 pub struct StreamBuilder<'a, M: LanguageModel + ?Sized> {
     model: &'a M,
     options: CallOptions,
+    init_error: Option<Arc<Error>>,
 }
 
 impl<'a, M: LanguageModel + ?Sized> StreamBuilder<'a, M> {
     /// Create a new stream builder
-    pub fn new(model: &'a M, prompt: Prompt) -> Self {
-        Self {
-            model,
-            options: CallOptions {
-                prompt,
-                ..Default::default()
+    pub fn new(model: &'a M, prompt_result: std::result::Result<Prompt, Error>) -> Self {
+        match prompt_result {
+            Ok(prompt) => Self {
+                model,
+                options: CallOptions {
+                    prompt,
+                    ..Default::default()
+                },
+                init_error: None,
+            },
+            Err(e) => Self {
+                model,
+                options: CallOptions::default(),
+                init_error: Some(Arc::new(e)),
             },
         }
     }
@@ -149,6 +180,9 @@ impl<'a, M: LanguageModel + ?Sized> StreamBuilder<'a, M> {
 
     /// Explicitly execute the request
     pub async fn send(self) -> Result<StreamResponse> {
+        if let Some(err) = self.init_error {
+            return Err(format!("Initialization error: {}", err).into());
+        }
         self.model.do_stream(self.options).await
     }
 }
@@ -159,7 +193,12 @@ impl<'a, M: LanguageModel + ?Sized> IntoFuture for StreamBuilder<'a, M> {
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move { self.model.do_stream(self.options).await })
+        if let Some(err) = self.init_error {
+            return Box::pin(async move { Err(format!("Initialization error: {}", err).into()) });
+        }
+        let model = self.model;
+        let options = self.options;
+        Box::pin(async move { model.do_stream(options).await })
     }
 }
 
@@ -189,11 +228,14 @@ pub trait LanguageModel: Send + Sync {
     ///     .temperature(0.7)
     ///     .await?;
     /// ```
-    fn generate(&self, prompt: Prompt) -> GenerateBuilder<'_, Self>
+    fn generate<P>(&self, prompt: P) -> GenerateBuilder<'_, Self>
     where
         Self: Sized,
+        P: TryInto<Prompt>,
+        Error: From<P::Error>,
     {
-        GenerateBuilder::new(self, prompt)
+        let result = prompt.try_into().map_err(Error::from);
+        GenerateBuilder::new(self, result)
     }
 
     /// Creates a builder for a streaming generation request.
@@ -204,11 +246,14 @@ pub trait LanguageModel: Send + Sync {
     ///     .max_tokens(500)
     ///     .await?;
     /// ```
-    fn stream(&self, prompt: Prompt) -> StreamBuilder<'_, Self>
+    fn stream<P>(&self, prompt: P) -> StreamBuilder<'_, Self>
     where
         Self: Sized,
+        P: TryInto<Prompt>,
+        Error: From<P::Error>,
     {
-        StreamBuilder::new(self, prompt)
+        let result = prompt.try_into().map_err(Error::from);
+        StreamBuilder::new(self, result)
     }
 
     /// Generate a language model output (non-streaming).

@@ -24,7 +24,7 @@
 //!             content: vec![UserContentPart::Text {
 //!                 text: "Hello!".to_string(),
 //!             }],
-//!         }],
+//!         }].into(),
 //!         ..Default::default()
 //!     };
 //!
