@@ -1,16 +1,25 @@
 [workspace]
-members = ["ai-sdk-provider", "ai-sdk-openai", "ai-sdk-core"]
+members = [
+  "crates/ai-sdk-provider",
+  "crates/ai-sdk-openai",
+  "crates/ai-sdk-core",
+  "crates/ai-sdk-provider-utils",
+]
 resolver = "2"
 
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
+authors = ["khongtrunght"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/khongtrunght/ai-sdk-rust"
-rust-version = "1.70"
+rust-version = "1.85"
 
 [workspace.dependencies]
-# Async runtime
+ai-sdk-provider = { version = "0.2.0", path = "crates/ai-sdk-provider" }
+ai-sdk-core = { version = "0.2.0", path = "crates/ai-sdk-core" }
+ai-sdk-openai = { version = "0.2.0", path = "crates/ai-sdk-openai" }
+ai-sdk-provider-utils = { version = "0.2.0", path = "crates/ai-sdk-provider-utils" }
 tokio = { version = "1.40", features = ["full"] }
 tokio-stream = "0.1"
 async-stream = "0.3"
@@ -26,9 +35,3 @@ reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
 
 # Error handling
 thiserror = "2.0"
-anyhow = "1.0"
-
-# Utilities
-derive_builder = "0.20"
-backoff = "0.4"
-tracing = "0.1"
