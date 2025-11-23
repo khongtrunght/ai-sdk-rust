@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/khongtrunght/ai-sdk-rust/compare/ai-sdk-provider@0.2.0...ai-sdk-provider@0.3.0) - 2025-11-23
+
+### Documentation
+
+- add comprehensive documentation across all crates
+
+### Features
+
+- *(provider)* add builder pattern for image generation
+- *(provider)* add builder pattern for embeddings
+- *(provider)* add builder pattern for speech, transcription, and reranking
+
+### Refactoring
+
+- *(workspace)* move all crates to crates/ subdirectory
+- *(core,provider)* [**breaking**] unify error types and reorganize modules
+- *(provider)* convert Prompt to newtype with flexible conversions
+
 ### Bug Fixes
 
 - Update tag pattern to match release-plz tags
