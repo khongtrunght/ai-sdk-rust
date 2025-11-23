@@ -11,37 +11,102 @@ use async_trait::async_trait;
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Context provided to tools during execution
+/// Context information provided to tools during execution.
+///
+/// This structure contains metadata and conversation history that tools may need
+/// during execution. It provides tools with access to the tool call identifier and
+/// the full conversation context that led to the tool invocation.
 pub struct ToolContext {
-    /// ID of the tool call being executed
+    /// Unique identifier for the tool call being executed.
+    /// This ID is used to correlate tool results back to the original invocation.
     pub tool_call_id: String,
-    /// Conversation messages leading up to this tool call
+    /// Conversation messages leading up to this tool call.
+    /// Includes all previous user, assistant, and tool result messages
+    /// that provide context for the current execution.
     pub messages: Vec<Message>,
 }
 
-/// Trait that tools must implement
+/// Trait that tools must implement to be available for language model invocation.
+///
+/// Tools are callable units of functionality that language models can invoke to
+/// perform actions, retrieve information, or integrate with external systems.
+/// Implementations must provide metadata (name, description, schema) and an
+/// execution method that processes the tool input and returns results.
 #[async_trait]
 pub trait Tool: Send + Sync {
-    /// Name of the tool (used by LLM)
+    /// Returns the name of the tool as recognized by the language model.
+    ///
+    /// This name must be unique among all available tools and is used by the
+    /// language model to reference this specific tool when making invocations.
+    /// Names should be alphanumeric with underscores and clearly describe the tool's purpose.
     fn name(&self) -> &str;
 
-    /// Description of what the tool does
+    /// Returns a human-readable description of what the tool does.
+    ///
+    /// This description is provided to the language model to help it understand
+    /// the tool's purpose and when to use it. It should be clear, concise, and
+    /// explain the primary function and use cases.
     fn description(&self) -> &str;
 
-    /// JSON Schema for the tool's input
+    /// Returns the JSON Schema that defines the structure of the tool's input parameters.
+    ///
+    /// The schema should be a valid JSON Schema document that describes all required
+    /// and optional input parameters. This schema is used by the language model to
+    /// understand what inputs the tool expects and by the runtime to validate inputs.
     fn input_schema(&self) -> Value;
 
-    /// Execute the tool with given input
-    /// Returns either a single value or a stream of preliminary results
+    /// Executes the tool with the given input and context.
+    ///
+    /// This method is responsible for performing the actual work of the tool.
+    /// It may return either a single value or a stream of preliminary results
+    /// (useful for long-running operations that can produce incremental output).
+    ///
+    /// # Arguments
+    ///
+    /// * `input` - The parsed JSON input to the tool, must conform to the schema
+    ///   returned by `input_schema()`.
+    /// * `context` - Additional execution context including the tool call ID and
+    ///   conversation history.
+    ///
+    /// # Returns
+    ///
+    /// * `Ok(ToolOutput)` - Either a single result value or a stream of preliminary results.
+    /// * `Err(ToolError)` - An error that occurred during execution.
     async fn execute(&self, input: Value, context: &ToolContext) -> Result<ToolOutput, ToolError>;
 
-    /// Check if this tool requires approval before execution
+    /// Determines whether this tool requires explicit user approval before execution.
+    ///
+    /// Implement this method to require approval for potentially sensitive operations.
+    /// The runtime will check this method before invoking the tool and will deny
+    /// execution if approval is required.
+    ///
+    /// # Arguments
+    ///
+    /// * `_input` - The input parameters that would be passed to the tool. Can be
+    ///   examined to make approval decisions based on the specific operation.
+    ///
+    /// # Returns
+    ///
+    /// * `true` if approval is required before execution.
+    /// * `false` if the tool can be executed automatically (default).
     fn needs_approval(&self, _input: &Value) -> bool {
         false
     }
 
-    /// Custom output formatting (optional)
-    /// If not implemented, uses default conversion (string → text, object → json)
+    /// Converts the tool's raw output into a structured format for the language model.
+    ///
+    /// This method allows customization of how tool output is formatted and presented
+    /// back to the language model. The default implementation converts strings to text
+    /// output and other values to JSON output.
+    ///
+    /// # Arguments
+    ///
+    /// * `output` - The raw output value from `execute()`.
+    ///
+    /// # Returns
+    ///
+    /// A `ToolResultOutput` variant representing the formatted output that will be
+    /// returned to the language model.
     fn to_model_output(&self, output: JsonValue) -> ToolResultOutput {
         // Default implementation
         match output {
@@ -57,18 +122,41 @@ pub trait Tool: Send + Sync {
     }
 }
 
-/// Executor that manages tool execution
+/// Manages the execution of tools invoked by language models.
+///
+/// The `ToolExecutor` is responsible for:
+/// - Maintaining a registry of available tools
+/// - Executing tool calls invoked by the language model
+/// - Handling approval checks for sensitive operations
+/// - Managing both single and streaming tool execution
+/// - Converting tool results to structured output formats
+///
+/// It supports both parallel execution of multiple tool calls and sequential
+/// streaming execution with preliminary result callbacks.
 pub struct ToolExecutor {
     tools: Vec<Arc<dyn Tool>>,
 }
 
 impl ToolExecutor {
-    /// Creates a new ToolExecutor with the given tools
+    /// Creates a new `ToolExecutor` with the provided set of tools.
+    ///
+    /// # Arguments
+    ///
+    /// * `tools` - A vector of tool implementations to be managed by this executor.
+    ///   Tools are wrapped in `Arc` for thread-safe shared ownership.
     pub fn new(tools: Vec<Arc<dyn Tool>>) -> Self {
         Self { tools }
     }
 
-    /// Get tool definitions for the model
+    /// Retrieves the tool definitions in a format suitable for language model APIs.
+    ///
+    /// This converts the internal tool representations into `FunctionTool` definitions
+    /// that can be provided to language models. These definitions include the tool's
+    /// name, description, and input schema.
+    ///
+    /// # Returns
+    ///
+    /// A vector of `FunctionTool` definitions, one for each registered tool.
     pub fn tool_definitions(&self) -> Vec<FunctionTool> {
         self.tools
             .iter()
@@ -81,7 +169,28 @@ impl ToolExecutor {
             .collect()
     }
 
-    /// Execute multiple tool calls in parallel
+    /// Executes multiple tool calls in parallel and returns their results.
+    ///
+    /// This method processes all provided tool calls concurrently, allowing for
+    /// efficient execution of multiple independent tools. Each tool call is handled
+    /// independently, with its own error handling and result conversion.
+    ///
+    /// The execution includes:
+    /// - Tool lookup by name
+    /// - Input validation and parsing
+    /// - Approval checks (tools may require user approval)
+    /// - Actual tool execution
+    /// - Result conversion to structured format
+    ///
+    /// # Arguments
+    ///
+    /// * `tool_calls` - A vector of tool calls to execute, each specifying the tool
+    ///   name, call ID, and JSON-encoded input parameters.
+    ///
+    /// # Returns
+    ///
+    /// A vector of `ToolResultPart` structures, one for each input tool call.
+    /// Results include either successful output or error information for each tool.
     pub async fn execute_tools(&self, tool_calls: Vec<ToolCallPart>) -> Vec<ToolResultPart> {
         let mut futures = Vec::new();
 
@@ -208,14 +317,34 @@ impl ToolExecutor {
         futures::future::join_all(futures).await
     }
 
-    /// Execute a single tool and emit preliminary results via callback
+    /// Executes a single tool call with streaming support and preliminary result callbacks.
+    ///
+    /// This method is specialized for tools that produce streaming output. It handles
+    /// the execution of a single tool call and invokes a callback for each preliminary
+    /// result as they arrive. This is useful for long-running operations that can
+    /// produce incremental output.
+    ///
+    /// The method:
+    /// - Finds and validates the tool
+    /// - Parses and validates input
+    /// - Checks approval requirements
+    /// - Executes the tool
+    /// - For streaming results, invokes the callback for each intermediate value
+    /// - Returns the final result after all streaming is complete
     ///
     /// # Arguments
-    /// * `tool_call` - The tool call to execute
-    /// * `on_preliminary` - Callback invoked for each preliminary result
+    ///
+    /// * `tool_call` - The tool call to execute, specifying the tool name, call ID,
+    ///   and JSON-encoded input parameters.
+    /// * `on_preliminary` - A callback function that is invoked for each preliminary
+    ///   result as they stream in. Useful for real-time processing or UI updates.
+    ///   The callback is not invoked for the final result.
     ///
     /// # Returns
-    /// The final tool result after all preliminary results have been emitted
+    ///
+    /// A `ToolResultPart` containing the final tool result, or an error if the
+    /// tool execution or streaming fails. The final result does not have the
+    /// `preliminary` flag set.
     pub async fn execute_tool_with_stream<F>(
         &self,
         tool_call: ToolCallPart,
@@ -355,12 +484,29 @@ impl ToolExecutor {
         }
     }
 
-    /// Find a tool by name
+    /// Searches for a tool by name in the executor's tool registry.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the tool to find. Must match the value returned
+    ///   by the tool's `name()` method exactly.
+    ///
+    /// # Returns
+    ///
+    /// * `Some(Arc<dyn Tool>)` if a tool with the specified name is found.
+    /// * `None` if no tool with the specified name is available.
     fn find_tool(&self, name: &str) -> Option<Arc<dyn Tool>> {
         self.tools.iter().find(|t| t.name() == name).cloned()
     }
 
-    /// Returns the list of available tools
+    /// Returns a reference to the list of all available tools in this executor.
+    ///
+    /// This provides access to the complete registry of tools that can be invoked
+    /// by the language model. Useful for introspection and tool enumeration.
+    ///
+    /// # Returns
+    ///
+    /// A slice of all registered tools, allowing iteration over the available tools.
     pub fn tools(&self) -> &[Arc<dyn Tool>] {
         &self.tools
     }

@@ -1,7 +1,9 @@
-//! OpenAI provider implementation for ProviderV3 trait.
+//! OpenAI provider implementation for the unified AI SDK.
 //!
 //! This module provides the `OpenAIProvider` struct which implements the
-//! `ProviderV3` trait, allowing creation of OpenAI model instances by model ID.
+//! `ProviderV3` trait, enabling uniform creation and management of all OpenAI model types
+//! (language models, embeddings, images, speech, and transcription) through a
+//! consistent builder-based API.
 
 use ai_sdk_provider::{EmbeddingModel, ImageModel, LanguageModel, ProviderV3, TranscriptionModel};
 use std::{collections::HashMap, sync::Arc};
@@ -11,24 +13,58 @@ use crate::{
     OpenAISpeechModel, OpenAITranscriptionModel,
 };
 
-/// OpenAI provider for creating model instances by model ID.
+/// OpenAI provider for creating and managing all OpenAI API model instances.
 ///
-/// This provider supports:
-/// - Language models: GPT-4, GPT-4 Turbo, GPT-3.5 Turbo
-/// - Embedding models: text-embedding-3-small, text-embedding-3-large, text-embedding-ada-002
-/// - Image models: DALL-E 2, DALL-E 3
-/// - Transcription models: Whisper-1
-/// - Speech models: TTS-1, TTS-1-HD
+/// This provider implements the `ProviderV3` trait, allowing unified access to
+/// OpenAI's complete suite of models through model ID lookups. It handles API
+/// authentication, configuration management, and HTTP header generation for all
+/// supported model types.
 ///
-/// # Example
+/// # Supported Model Types
+/// - **Language Models**: GPT-4o, GPT-4 Turbo, GPT-4, GPT-3.5 Turbo, o1, o1-mini, o3-mini
+/// - **Embedding Models**: text-embedding-3-small, text-embedding-3-large, text-embedding-ada-002
+/// - **Image Models**: DALL-E 3, DALL-E 2
+/// - **Transcription Models**: Whisper-1
+/// - **Speech Models**: TTS-1, TTS-1-HD
+///
+/// # Configuration
+/// The provider supports configuration through:
+/// - Environment variables: `OPENAI_API_KEY`, `OPENAI_BASE_URL`
+/// - Builder pattern: Use `OpenAIProvider::builder()` for advanced configuration
+/// - Organization ID and Project ID for multi-tenant deployments
+/// - Custom headers for additional API requirements
+///
+/// # API Authentication
+/// Requests are automatically authenticated using:
+/// - Bearer token authorization via `OPENAI_API_KEY` environment variable or constructor
+/// - Organization ID header (if configured) for organization-level access
+/// - Project ID header (if configured) for project-level access
+///
+/// # Example with Builder
 ///
 /// ```rust,ignore
 /// use ai_sdk_openai::OpenAIProvider;
 /// use ai_sdk_provider::ProviderV3;
 ///
-/// let provider = OpenAIProvider::new("your-api-key");
-/// let gpt4 = provider.language_model("gpt-4").unwrap();
+/// let provider = OpenAIProvider::builder()
+///     .with_api_key("sk-...")
+///     .with_organization("org-...")
+///     .with_base_url("https://api.openai.com/v1")
+///     .build();
+///
+/// let gpt4 = provider.language_model("gpt-4o").unwrap();
 /// let embedder = provider.text_embedding_model("text-embedding-3-small").unwrap();
+/// ```
+///
+/// # Example with Environment Variables
+///
+/// ```rust,ignore
+/// use ai_sdk_openai::OpenAIProvider;
+/// use ai_sdk_provider::ProviderV3;
+///
+/// // Reads OPENAI_API_KEY from environment
+/// let provider = OpenAIProvider::from_env();
+/// let model = provider.language_model("gpt-4o").unwrap();
 /// ```
 pub struct OpenAIProvider {
     settings: OpenAIProviderSettings,
@@ -71,47 +107,102 @@ impl OpenAIProviderBuilder {
         }
     }
 
-    /// Sets the API Key.
-    /// If not set, the builder will look for the `OPENAI_API_KEY` environment variable.
+    /// Sets the OpenAI API key for authentication.
+    ///
+    /// This key is required to authenticate requests to the OpenAI API.
+    /// If not set explicitly, the builder will attempt to read from the
+    /// `OPENAI_API_KEY` environment variable during `build()`.
+    ///
+    /// # Arguments
+    /// * `api_key` - OpenAI API key (typically starts with "sk-")
     pub fn with_api_key(mut self, api_key: impl Into<String>) -> Self {
         self.api_key = Some(api_key.into());
         self
     }
 
-    /// Sets the Base URL.
-    /// Defaults to "https://api.openai.com/v1" or `OPENAI_BASE_URL` env var.
+    /// Sets the base URL for OpenAI API requests.
+    ///
+    /// This allows routing requests to a custom endpoint, useful for:
+    /// - Using a proxy or reverse proxy
+    /// - Testing against a local API server
+    /// - Using OpenAI-compatible APIs from other providers
+    ///
+    /// Defaults to `https://api.openai.com/v1` or the `OPENAI_BASE_URL`
+    /// environment variable if neither is specified.
+    ///
+    /// # Arguments
+    /// * `base_url` - Base URL for API endpoints (without trailing slash)
     pub fn with_base_url(mut self, base_url: impl Into<String>) -> Self {
         self.base_url = Some(base_url.into());
         self
     }
 
-    /// Sets the Organization ID.
+    /// Sets the organization ID for OpenAI API requests.
+    ///
+    /// When set, the `OpenAI-Organization` header is added to all requests,
+    /// enabling organization-level API management and billing for Enterprise plans.
+    /// This is required if your API key belongs to an organization.
+    ///
+    /// # Arguments
+    /// * `organization` - Organization ID from your OpenAI account
     pub fn with_organization(mut self, organization: impl Into<String>) -> Self {
         self.organization = Some(organization.into());
         self
     }
 
-    /// Sets the Project ID.
+    /// Sets the project ID for OpenAI API requests.
+    ///
+    /// When set, the `OpenAI-Project` header is added to all requests,
+    /// enabling project-level access control and resource management.
+    /// Projects allow fine-grained management of API usage and billing.
+    ///
+    /// # Arguments
+    /// * `project` - Project ID from your OpenAI account
     pub fn with_project(mut self, project: impl Into<String>) -> Self {
         self.project = Some(project.into());
         self
     }
 
-    /// Adds a custom header to all requests.
+    /// Adds a custom HTTP header to all API requests.
+    ///
+    /// This allows adding application-specific headers or overriding default headers.
+    /// Common use cases:
+    /// - Adding custom User-Agent information
+    /// - Adding debugging headers
+    /// - Adding authentication tokens for upstream proxies
+    ///
+    /// This method can be called multiple times to add multiple headers.
+    ///
+    /// # Arguments
+    /// * `key` - HTTP header name (e.g., "X-Custom-Header")
+    /// * `value` - Header value
     pub fn with_header(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.insert(key.into(), value.into());
         self
     }
 
-    /// Sets the provider name (defaults to "openai").
+    /// Sets the provider name used internally by the SDK.
+    ///
+    /// This name identifies the provider in logs, error messages, and model identification.
+    /// Defaults to "openai" if not specified.
+    ///
+    /// # Arguments
+    /// * `name` - Provider identifier (typically "openai")
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
     }
 
-    /// Consumes the builder and produces the `OpenAIProvider`.
+    /// Builds the `OpenAIProvider` instance with final configuration.
     ///
-    /// This performs environment variable lookups for missing fields.
+    /// This method consumes the builder and performs environment variable lookups
+    /// for any fields not explicitly set:
+    /// - Missing `api_key` is read from `OPENAI_API_KEY` environment variable
+    /// - Missing `base_url` is read from `OPENAI_BASE_URL` environment variable
+    /// - Missing `base_url` defaults to `https://api.openai.com/v1`
+    ///
+    /// # Returns
+    /// A configured `OpenAIProvider` ready to create model instances.
     pub fn build(self) -> OpenAIProvider {
         // Resolve API Key
         let api_key = self
@@ -141,17 +232,64 @@ impl OpenAIProviderBuilder {
 
 impl OpenAIProvider {
     /// Creates a new builder for configuring the OpenAI provider.
+    ///
+    /// Use this to construct a provider with custom settings. The builder
+    /// pattern allows for flexible configuration of authentication, endpoints,
+    /// and other OpenAI API options.
+    ///
+    /// # Returns
+    ///
+    /// A new builder instance with default settings.
+    ///
+    /// # Example
+    /// ```rust,ignore
+    /// let provider = OpenAIProvider::builder()
+    ///     .with_api_key("sk-...")
+    ///     .with_organization("org-...")
+    ///     .build();
+    /// ```
     pub fn builder() -> OpenAIProviderBuilder {
         OpenAIProviderBuilder::new()
     }
 
-    /// Convenience constructor: creates a provider from the environment variables.
-    /// Looks for `OPENAI_API_KEY`.
+    /// Creates a provider from environment variables.
+    ///
+    /// Reads configuration from the following environment variables:
+    /// - `OPENAI_API_KEY`: Required. The API key for authentication.
+    /// - `OPENAI_BASE_URL`: Optional. Defaults to `https://api.openai.com/v1`
+    ///
+    /// This is the simplest way to set up the provider when credentials
+    /// are available in the environment.
+    ///
+    /// # Returns
+    /// A configured `OpenAIProvider` with environment-based settings.
+    ///
+    /// # Example
+    /// ```rust,ignore
+    /// // Set OPENAI_API_KEY environment variable first
+    /// let provider = OpenAIProvider::from_env();
+    /// let model = provider.language_model("gpt-4o").unwrap();
+    /// ```
     pub fn from_env() -> Self {
         Self::builder().build()
     }
 
-    /// Convenience constructor: creates a provider with a specific API key.
+    /// Creates a provider with a specific API key.
+    ///
+    /// This is a convenience constructor that sets up the provider with
+    /// the provided API key and all default settings.
+    ///
+    /// # Arguments
+    /// * `api_key` - OpenAI API key (typically starts with "sk-")
+    ///
+    /// # Returns
+    /// A configured `OpenAIProvider` ready to create model instances.
+    ///
+    /// # Example
+    /// ```rust,ignore
+    /// let provider = OpenAIProvider::new("sk-...");
+    /// let model = provider.language_model("gpt-4o").unwrap();
+    /// ```
     pub fn new(api_key: impl Into<String>) -> Self {
         Self::builder().with_api_key(api_key).build()
     }
@@ -199,7 +337,20 @@ impl OpenAIProvider {
     }
 }
 
-/// Validates if a model ID is a valid OpenAI language model
+/// Validates if a model ID corresponds to a supported OpenAI language model.
+///
+/// Recognizes model IDs for:
+/// - GPT-4o series: gpt-4o, gpt-4o-mini
+/// - GPT-4 series: gpt-4, gpt-4-turbo, gpt-4-vision
+/// - GPT-3.5 series: gpt-3.5-turbo
+/// - Reasoning models: o1, o1-mini, o1-preview, o3, o3-mini
+/// - ChatGPT models: chatgpt-4o-latest
+///
+/// # Arguments
+/// * `model_id` - The OpenAI model identifier to validate
+///
+/// # Returns
+/// `true` if the model ID matches a known language model pattern
 fn is_valid_language_model(model_id: &str) -> bool {
     model_id.starts_with("gpt-")
         || model_id.starts_with("o1")
@@ -208,22 +359,65 @@ fn is_valid_language_model(model_id: &str) -> bool {
         || model_id.starts_with("chatgpt-")
 }
 
-/// Validates if a model ID is a valid OpenAI embedding model
+/// Validates if a model ID corresponds to a supported OpenAI embedding model.
+///
+/// Recognizes model IDs for:
+/// - text-embedding-3-large: 3072-dimensional embeddings
+/// - text-embedding-3-small: 1536-dimensional embeddings
+/// - text-embedding-ada-002: Previous generation model
+///
+/// # Arguments
+/// * `model_id` - The OpenAI model identifier to validate
+///
+/// # Returns
+/// `true` if the model ID matches a known embedding model pattern
 fn is_valid_embedding_model(model_id: &str) -> bool {
     model_id.starts_with("text-embedding-")
 }
 
-/// Validates if a model ID is a valid OpenAI image model
+/// Validates if a model ID corresponds to a supported OpenAI image model.
+///
+/// Recognizes model IDs for:
+/// - DALL-E 3: dall-e-3
+/// - DALL-E 2: dall-e-2
+/// - GPT-4 Vision (when image generation is supported)
+///
+/// # Arguments
+/// * `model_id` - The OpenAI model identifier to validate
+///
+/// # Returns
+/// `true` if the model ID matches a known image model pattern
 fn is_valid_image_model(model_id: &str) -> bool {
     model_id.starts_with("dall-e-") || model_id.starts_with("gpt-image-")
 }
 
-/// Validates if a model ID is a valid OpenAI transcription model
+/// Validates if a model ID corresponds to a supported OpenAI transcription model.
+///
+/// Recognizes model IDs for:
+/// - Whisper-1: General speech-to-text model
+/// - Whisper variants with language or format specification
+///
+/// # Arguments
+/// * `model_id` - The OpenAI model identifier to validate
+///
+/// # Returns
+/// `true` if the model ID matches a known transcription model pattern
 fn is_valid_transcription_model(model_id: &str) -> bool {
     model_id.contains("whisper") || model_id.contains("transcribe")
 }
 
-/// Validates if a model ID is a valid OpenAI speech model
+/// Validates if a model ID corresponds to a supported OpenAI speech model.
+///
+/// Recognizes model IDs for:
+/// - TTS-1: Standard text-to-speech model
+/// - TTS-1-HD: High-definition text-to-speech model
+/// - ChatGPT-4o Audio: Multi-modal audio support
+///
+/// # Arguments
+/// * `model_id` - The OpenAI model identifier to validate
+///
+/// # Returns
+/// `true` if the model ID matches a known speech model pattern
 fn is_valid_speech_model(model_id: &str) -> bool {
     model_id.starts_with("tts-") || model_id == "chatgpt-4o-audio-preview"
 }

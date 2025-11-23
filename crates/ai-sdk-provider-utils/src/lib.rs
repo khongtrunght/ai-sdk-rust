@@ -1,20 +1,31 @@
-//! # AI SDK Provider Utils
+//! # AI SDK Provider Utilities
 //!
-//! Utility functions and helpers for AI SDK providers.
+//! Common utility functions for implementing AI SDK providers.
 //!
-//! This crate provides common utilities that can be shared across
-//! different AI provider implementations.
+//! This crate provides shared functionality for provider implementations,
+//! including HTTP header management, request/response handling, and other
+//! cross-cutting concerns. These utilities promote code reuse and consistency
+//! across different provider implementations.
 
 #![warn(missing_docs)]
 #![warn(rustdoc::broken_intra_doc_links)]
 
 use std::collections::HashMap;
 
-/// Merges a base set of headers with optional overrides.
+/// Merges base headers with optional override headers.
+///
+/// This function combines default headers (typically from provider configuration) with
+/// user-supplied headers from the request. Override headers take precedence when keys
+/// conflict. The base map is consumed to avoid unnecessary allocations.
 ///
 /// # Arguments
-/// * base - The default headers (usually from config). This map is consumed to avoid extra allocation.
-/// * overrides - The optional headers from the user request. These take precedence over base.
+///
+/// * `base` - Default headers from provider configuration (consumed)
+/// * `overrides` - Optional request-specific headers that override base headers
+///
+/// # Returns
+///
+/// A merged header map with override values taking precedence over base values
 pub fn merge_headers(
     mut base: HashMap<String, String>,
     overrides: Option<&HashMap<String, String>>,
@@ -26,24 +37,39 @@ pub fn merge_headers(
     base
 }
 
-/// Merges headers and converts them to a reqwest HeaderMap.
+/// Merges headers and converts to reqwest HeaderMap.
 ///
-/// This is a convenience function that combines `merge_headers` with conversion
-/// to `reqwest::header::HeaderMap`, which can be used directly with `.headers()`.
+/// Convenience function that merges base and override headers, then converts the
+/// result to a `reqwest::header::HeaderMap` suitable for direct use with reqwest
+/// HTTP clients. Invalid header names or values are silently dropped.
 ///
 /// # Arguments
-/// * base - The default headers (usually from config). This map is consumed to avoid extra allocation.
-/// * overrides - The optional headers from the user request. These take precedence over base.
+///
+/// * `base` - Default headers from provider configuration (consumed)
+/// * `overrides` - Optional request-specific headers that override base headers
+///
+/// # Returns
+///
+/// A `reqwest::header::HeaderMap` ready for use with reqwest HTTP requests
 ///
 /// # Example
-/// ```rust,ignore
-/// let config_headers = get_config_headers();
-/// let custom_headers = Some(user_headers);
 ///
-/// let response = client
-///     .post(url)
-///     .headers(merge_headers_reqwest(config_headers, custom_headers.as_ref()))
-///     .json(&body)
+/// ```rust,ignore
+/// use ai_sdk_provider_utils::merge_headers_reqwest;
+/// use std::collections::HashMap;
+///
+/// let mut base_headers = HashMap::new();
+/// base_headers.insert("Authorization".to_string(), "Bearer token".to_string());
+///
+/// let mut custom_headers = HashMap::new();
+/// custom_headers.insert("X-Custom-Header".to_string(), "value".to_string());
+///
+/// let headers = merge_headers_reqwest(base_headers, Some(&custom_headers));
+///
+/// let response = reqwest::Client::new()
+///     .post("https://api.example.com/generate")
+///     .headers(headers)
+///     .json(&request_body)
 ///     .send()
 ///     .await?;
 /// ```

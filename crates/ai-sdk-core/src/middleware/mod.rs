@@ -1,14 +1,26 @@
-//! Middleware system for language models
+//! Middleware system for composable language model behavior customization.
 //!
-//! Middlewares allow customization of language model behavior without modifying
-//! the core implementation. They can:
+//! This module provides a flexible middleware architecture that allows you to
+//! customize and extend language model behavior without modifying the underlying
+//! model implementation. Middlewares are composable and can be layered to add
+//! multiple behaviors.
 //!
-//! - Transform parameters before model calls
-//! - Wrap generate/stream operations
-//! - Override model metadata
-//! - Compose in an "onion" pattern (first transforms input first, wraps output last)
+//! ## Middleware Capabilities
 //!
-//! # Example
+//! Middlewares can:
+//! - Transform or validate parameters before model calls
+//! - Wrap and intercept generate and stream operations
+//! - Override or extend model metadata
+//! - Implement cross-cutting concerns (logging, metrics, caching, etc.)
+//!
+//! ## Composition Pattern
+//!
+//! Middlewares compose in an "onion" pattern where:
+//! - Input transformations are applied from first to last middleware
+//! - Output wrapping is applied from last to first middleware
+//! - This ensures proper ordering of effects for both transformation and decoration
+//!
+//! ## Example
 //!
 //! ```no_run
 //! use ai_sdk_core::middleware::{wrap_language_model, DefaultSettingsMiddleware};

@@ -1,13 +1,23 @@
 //! # AI SDK Core
 //!
-//! High-level APIs for working with AI models.
+//! High-level, ergonomic APIs for building applications with large language models.
 //!
-//! This crate provides ergonomic, high-level functions for:
-//! - Text generation with `generate_text()` and `stream_text()`
-//! - Tool/function calling with automatic execution loops
-//! - Embeddings with `embed()` and `embed_many()`
+//! This crate provides production-ready abstractions over the provider specification
+//! layer, offering builder-based APIs, automatic tool execution, structured output
+//! generation, and comprehensive error handling.
+//!
+//! ## Core Features
+//!
+//! - **Text Generation**: `generate_text()` and `stream_text()` for chat completion
+//! - **Tool Execution**: Automatic multi-step tool calling with custom functions
+//! - **Embeddings**: `embed()` and `embed_many()` for semantic vector generation
+//! - **Structured Output**: `generate_object()` for schema-validated JSON
+//! - **Middleware**: Extensible hooks for logging, caching, and custom behavior
+//! - **Multi-Provider**: Registry system for managing multiple provider configurations
 //!
 //! ## Example: Text Generation
+//!
+//! Generate text using a simple builder pattern with provider-agnostic configuration:
 //!
 //! ```rust,ignore
 //! use ai_sdk_core::generate_text;
@@ -15,14 +25,20 @@
 //!
 //! let result = generate_text()
 //!     .model(openai("gpt-4").api_key(api_key))
-//!     .prompt("Explain quantum computing")
+//!     .prompt("Explain the fundamentals of quantum computing")
+//!     .temperature(0.7)
+//!     .max_tokens(500)
 //!     .execute()
 //!     .await?;
 //!
-//! println!("{}", result.text());
+//! println!("Response: {}", result.text());
+//! println!("Tokens used: {}", result.usage.total_tokens);
 //! ```
 //!
 //! ## Example: Tool Calling
+//!
+//! Implement custom tools that the model can call during generation. The framework
+//! handles the execution loop automatically:
 //!
 //! ```rust,ignore
 //! use ai_sdk_core::{generate_text, Tool, ToolContext};
@@ -35,24 +51,38 @@
 //! #[async_trait]
 //! impl Tool for WeatherTool {
 //!     fn name(&self) -> &str { "get_weather" }
-//!     fn description(&self) -> &str { "Get weather for a location" }
+//!
+//!     fn description(&self) -> &str {
+//!         "Retrieves current weather conditions for a specified location"
+//!     }
+//!
 //!     fn input_schema(&self) -> serde_json::Value {
 //!         serde_json::json!({
 //!             "type": "object",
 //!             "properties": {
-//!                 "location": {"type": "string"}
-//!             }
+//!                 "location": {
+//!                     "type": "string",
+//!                     "description": "City name or coordinates"
+//!                 }
+//!             },
+//!             "required": ["location"]
 //!         })
 //!     }
+//!
 //!     async fn execute(&self, input: serde_json::Value, _ctx: &ToolContext)
 //!         -> Result<serde_json::Value, ai_sdk_core::ToolError> {
-//!         Ok(serde_json::json!({"temperature": 72}))
+//!         let location = input["location"].as_str().unwrap_or("unknown");
+//!         Ok(serde_json::json!({
+//!             "location": location,
+//!             "temperature": 72,
+//!             "conditions": "sunny"
+//!         }))
 //!     }
 //! }
 //!
 //! let result = generate_text()
 //!     .model(openai("gpt-4").api_key(api_key))
-//!     .prompt("What's the weather in Tokyo?")
+//!     .prompt("What's the weather like in Tokyo?")
 //!     .tools(vec![Arc::new(WeatherTool)])
 //!     .max_steps(5)
 //!     .execute()
@@ -61,13 +91,16 @@
 //!
 //! ## Example: Streaming
 //!
+//! Process responses incrementally as they arrive for real-time user feedback:
+//!
 //! ```rust,ignore
 //! use ai_sdk_core::stream_text;
 //! use tokio_stream::StreamExt;
 //!
-//! let mut result = stream_text()
+//! let result = stream_text()
 //!     .model(openai("gpt-4").api_key(api_key))
-//!     .prompt("Write a story")
+//!     .prompt("Write a creative short story about time travel")
+//!     .temperature(0.9)
 //!     .execute()
 //!     .await?;
 //!
@@ -75,6 +108,9 @@
 //! while let Some(part) = stream.next().await {
 //!     match part? {
 //!         TextStreamPart::TextDelta(delta) => print!("{}", delta),
+//!         TextStreamPart::FinishReason(reason) => {
+//!             println!("\nFinished: {:?}", reason);
+//!         }
 //!         _ => {}
 //!     }
 //! }

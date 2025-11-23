@@ -1,19 +1,29 @@
 //! # AI SDK Provider Specification (v3)
 //!
-//! This crate defines the provider interface specification that all AI model
-//! providers must implement. It provides trait-based interfaces for different
-//! types of AI models.
+//! Provider interface specification defining trait-based contracts for AI model implementations.
+//! This crate establishes the core abstractions that enable provider-agnostic AI applications
+//! through standardized interfaces for language models, embeddings, image generation, speech
+//! synthesis, transcription, and document reranking.
 //!
-//! ## Features
+//! ## Architecture
 //!
-//! - **Language Models** - Text generation and chat completion
-//! - **Embedding Models** - Text embedding generation
-//! - **Image Models** - Image generation
-//! - **Speech Models** - Text-to-speech synthesis
-//! - **Transcription Models** - Speech-to-text transcription
-//! - **Reranking Models** - Document reranking by relevance
+//! The specification employs a trait-based design where each AI capability is represented by
+//! a dedicated trait (e.g., `LanguageModel`, `EmbeddingModel`). Provider implementations
+//! satisfy these traits to expose their services through a uniform API surface.
 //!
-//! ## Example
+//! ### Supported Model Types
+//!
+//! - **Language Models** - Text generation, chat completion, and conversational AI
+//! - **Embedding Models** - Vector representations for semantic text similarity
+//! - **Image Models** - Text-to-image and image-to-image generation
+//! - **Speech Models** - Text-to-speech synthesis with voice customization
+//! - **Transcription Models** - Speech-to-text conversion with timestamps
+//! - **Reranking Models** - Semantic document reordering by relevance
+//!
+//! ## Usage
+//!
+//! Provider traits expose low-level `do_*` methods for direct model interaction and
+//! high-level builder methods for ergonomic usage with optional parameters.
 //!
 //! ```rust,ignore
 //! use ai_sdk_provider::{LanguageModel, CallOptions, Message, UserContentPart};
@@ -22,9 +32,11 @@
 //!     let options = CallOptions {
 //!         prompt: vec![Message::User {
 //!             content: vec![UserContentPart::Text {
-//!                 text: "Hello!".to_string(),
+//!                 text: "Explain quantum entanglement".to_string(),
 //!             }],
 //!         }].into(),
+//!         max_output_tokens: Some(500),
+//!         temperature: Some(0.7),
 //!         ..Default::default()
 //!     };
 //!
@@ -35,12 +47,16 @@
 //!
 //! ## Provider Implementations
 //!
-//! Provider implementations are maintained in separate crates:
+//! Reference implementations maintained in companion crates:
 //!
-//! - [`ai-sdk-openai`] - OpenAI provider
+//! - [`ai-sdk-openai`] - OpenAI GPT, DALL-E, Whisper, and embeddings
+//!
+//! ## Version Compatibility
+//!
+//! This crate implements specification version 3. Provider implementations must return "v3"
+//! from their `specification_version()` method to ensure compatibility with this interface.
 //!
 //! [`ai-sdk-openai`]: https://crates.io/crates/ai-sdk-openai
-//!
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]

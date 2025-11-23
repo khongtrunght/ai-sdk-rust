@@ -21,7 +21,29 @@ use crate::openai_config::{OpenAIConfig, OpenAIUrlOptions};
 
 use super::{generate_source_id, options::OpenAIChatOptions};
 
-/// OpenAI implementation of chat model.
+/// OpenAI chat completion implementation of the language model interface.
+///
+/// This struct provides support for OpenAI's chat completion API, enabling text generation,
+/// streaming, tool calling, and multi-modal capabilities. It handles conversion between
+/// the unified SDK format and OpenAI's API specifications, including model-specific
+/// behaviors for reasoning models, search preview models, and flex processing.
+///
+/// # Supported Features
+/// - Text generation and streaming responses
+/// - Function calling and tool use
+/// - Multi-modal inputs (images, audio)
+/// - JSON schema-based structured outputs
+/// - Vision capabilities for supported models
+/// - Reasoning effort customization for o1/o3 models
+/// - Logit bias and probability tracking
+/// - Token usage tracking including cached and reasoning tokens
+///
+/// # OpenAI-Specific Behaviors
+/// - System messages are converted to developer messages for reasoning models (o1, o3)
+/// - Temperature configuration is ignored for search preview models with a warning
+/// - Reasoning models use `max_completion_tokens` instead of `max_tokens`
+/// - Flex processing service tier validation for supported models
+/// - Streaming includes usage information in the final chunk
 pub struct OpenAIChatModel {
     model_id: String,
     config: OpenAIConfig,
@@ -29,28 +51,33 @@ pub struct OpenAIChatModel {
 }
 
 impl OpenAIChatModel {
-    /// Creates a new chat model with the specified model ID and configuration.
+    /// Creates a new OpenAI chat model instance.
+    ///
+    /// Initializes a language model that communicates with OpenAI's chat completion API.
+    /// The model will automatically detect capabilities and apply model-specific
+    /// configurations based on the provided model ID (e.g., reasoning for o1/o3,
+    /// special handling for vision models).
     ///
     /// # Arguments
-    /// * `model_id` - The model ID (e.g., "gpt-4", "gpt-4o")
-    /// * `config` - OpenAI configuration
+    /// * `model_id` - The OpenAI model identifier (e.g., "gpt-4o", "gpt-4-turbo",
+    ///   "gpt-4", "gpt-3.5-turbo", "o1", "o1-mini", "o3-mini")
+    /// * `config` - OpenAI configuration containing API endpoint, authentication headers,
+    ///   and optional customizations
+    ///
+    /// # OpenAI Model Categories
+    /// - **GPT-4o Series**: Latest high-capability models with vision and reasoning
+    /// - **Reasoning Models (o1/o3)**: Enhanced reasoning with special parameter handling
+    /// - **GPT-4 Series**: Advanced reasoning and code generation
+    /// - **GPT-3.5 Turbo**: Balanced performance and cost-effectiveness
+    /// - **Search Models**: Integration with web search capabilities
     ///
     /// # Example
     /// ```rust,ignore
     /// use ai_sdk_openai::{OpenAIConfig, OpenAIChatModel};
     ///
     /// let api_key = std::env::var("OPENAI_API_KEY").unwrap();
-    /// let config = OpenAIConfig::new(
-    ///     "openai",
-    ///     |opts| format!("https://api.openai.com/v1{}", opts.path),
-    ///     move || {
-    ///         let mut headers = std::collections::HashMap::new();
-    ///         headers.insert("Authorization".to_string(), format!("Bearer {}", api_key));
-    ///         headers
-    ///     }
-    /// );
-    ///
-    /// let model = OpenAIChatModel::new("gpt-4", config);
+    /// let config = OpenAIConfig::from_api_key(api_key);
+    /// let model = OpenAIChatModel::new("gpt-4o", config);
     /// ```
     pub fn new(model_id: impl Into<String>, config: impl Into<OpenAIConfig>) -> Self {
         Self {
